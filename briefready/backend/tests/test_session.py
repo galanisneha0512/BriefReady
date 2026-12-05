@@ -8,17 +8,17 @@ from backend.app.session import get_session_id
 
 
 # Isolated application for testing session validation
-test_app = FastAPI()
+session_app = FastAPI()
 
-test_app.add_exception_handler(APIError, api_error_handler)
+session_app.add_exception_handler(APIError, api_error_handler)
 
 
-@test_app.get("/test-session")
+@session_app.get("/test-session")
 def check_session(session_id: str = Depends(get_session_id)):
     return {"session_id": session_id}
 
 
-client = TestClient(test_app)
+client = TestClient(session_app)
 
 VALID_SESSION_ID = "550e8400-e29b-41d4-a716-446655440000"
 

@@ -1,0 +1,5 @@
+# Libraries the AI module needs
+google-genai        # official Gemini SDK
+pydantic>=2         # schema validation = the API contract
+python-dotenv       # loads GEMINI_API_KEY from a .env file
+pytest              # to test the verifier

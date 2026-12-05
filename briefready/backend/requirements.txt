@@ -1,0 +1,8 @@
+# The first line pulls in everything the AI module needs, so one install covers both
+-r ../ai/requirements.txt
+fastapi
+uvicorn[standard]   # the server that runs FastAPI
+motor               # async MongoDB driver
+python-dotenv
+httpx               # used by FastAPI's test client
+pytest

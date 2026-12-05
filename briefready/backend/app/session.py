@@ -1,7 +1,9 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Header, HTTPException
+from fastapi import Header
+
+from backend.app.errors import APIError
 
 
 def get_session_id(
@@ -10,20 +12,23 @@ def get_session_id(
         Header(alias="X-Session-Id"),
     ] = None,
 ) -> str:
+    """Validate and normalize the guest session identifier."""
 
     if not x_session_id:
-        raise HTTPException(
+        raise APIError(
             status_code=422,
-            detail="X-Session-Id header is required.",
+            code="INVALID_SESSION",
+            message="X-Session-Id header is required.",
         )
 
     try:
         session_id = UUID(x_session_id)
 
     except ValueError:
-        raise HTTPException(
+        raise APIError(
             status_code=422,
-            detail="X-Session-Id must be a valid UUID.",
+            code="INVALID_SESSION",
+            message="X-Session-Id must be a valid UUID.",
         )
 
     return str(session_id)

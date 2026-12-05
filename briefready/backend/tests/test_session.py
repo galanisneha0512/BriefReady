@@ -3,11 +3,14 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
+from backend.app.errors import APIError, api_error_handler
 from backend.app.session import get_session_id
 
 
 # Isolated application for testing session validation
 test_app = FastAPI()
+
+test_app.add_exception_handler(APIError, api_error_handler)
 
 
 @test_app.get("/test-session")
@@ -33,18 +36,37 @@ def test_valid_session_id():
 
 
 @pytest.mark.parametrize(
-    "headers",
+    "headers, expected_message",
     [
-        {},
-        {"X-Session-Id": ""},
-        {"X-Session-Id": "invalid-uuid"},
-        {"X-Session-Id": "12345"},
+        (
+            {},
+            "X-Session-Id header is required.",
+        ),
+        (
+            {"X-Session-Id": ""},
+            "X-Session-Id header is required.",
+        ),
+        (
+            {"X-Session-Id": "invalid-uuid"},
+            "X-Session-Id must be a valid UUID.",
+        ),
+        (
+            {"X-Session-Id": "12345"},
+            "X-Session-Id must be a valid UUID.",
+        ),
     ],
 )
-def test_invalid_session_id(headers):
+def test_invalid_session_id(headers, expected_message):
     response = client.get("/test-session", headers=headers)
 
     assert response.status_code == 422
+
+    assert response.json() == {
+        "error": {
+            "code": "INVALID_SESSION",
+            "message": expected_message,
+        }
+    }
 
 
 def test_session_id_normalization():

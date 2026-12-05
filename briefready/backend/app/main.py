@@ -1,10 +1,19 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.app.config import settings
 from backend.app.db import connect_db, close_db
+from backend.app.errors import (
+    APIError,
+    api_error_handler,
+    validation_error_handler,
+    unexpected_error_handler,
+    http_error_handler,
+)
 
 
 @asynccontextmanager
@@ -24,6 +33,30 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+# Register custom exception handlers
+app.add_exception_handler(
+    APIError,
+    api_error_handler,
+)
+
+app.add_exception_handler(
+    RequestValidationError,
+    validation_error_handler,
+)
+
+app.add_exception_handler(
+    StarletteHTTPException,
+    http_error_handler,
+)
+
+app.add_exception_handler(
+    Exception,
+    unexpected_error_handler,
+)
+
+
+# Configure CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.frontend_origin],

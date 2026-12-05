@@ -1,0 +1,161 @@
+from datetime import datetime, timezone
+
+from pymongo import ReturnDocument
+from ai.schemas import BriefUpdate
+
+from bson import ObjectId
+
+from ai.schemas import AnalysisResult, Brief
+from backend.app.db import get_briefs_collection
+
+
+def _document_to_brief(document: dict) -> Brief:
+    """Convert a MongoDB document into the public API model."""
+
+    data = dict(document)
+
+    data["id"] = str(data.pop("_id"))
+    data.pop("session_id", None)
+
+    return Brief.model_validate(data)
+
+
+async def create_brief(
+    analysis: AnalysisResult,
+    session_id: str,
+) -> Brief:
+    """Save a completed AI analysis for the current session."""
+
+    collection = get_briefs_collection()
+
+    document = analysis.model_dump(mode="json")
+
+    document["_id"] = ObjectId()
+    document["session_id"] = session_id
+    document["created_at"] = datetime.now(timezone.utc)
+    document["revisions"] = []
+
+    await collection.insert_one(document)
+
+    return _document_to_brief(document)
+
+
+async def get_brief(
+    brief_id: str,
+    session_id: str,
+) -> Brief | None:
+    """Retrieve a brief belonging to the current session."""
+
+    if not ObjectId.is_valid(brief_id):
+        return None
+
+    collection = get_briefs_collection()
+
+    document = await collection.find_one(
+        {
+            "_id": ObjectId(brief_id),
+            "session_id": session_id,
+        }
+    )
+
+    if document is None:
+        return None
+
+    return _document_to_brief(document)
+
+async def list_briefs(session_id: str) -> list[Brief]:
+    """Retrieve all briefs belonging to the current session,
+    ordered from newest to oldest.
+    """
+
+    collection = get_briefs_collection()
+
+    cursor = collection.find(
+        {"session_id": session_id}
+    ).sort("created_at", -1)
+
+    return [
+        _document_to_brief(document)
+        async for document in cursor
+    ]
+
+
+async def update_brief(
+    brief_id: str,
+    session_id: str,
+    update: BriefUpdate,
+) -> Brief | None:
+    """Update editable fields and atomically preserve the previous revision."""
+
+    if not ObjectId.is_valid(brief_id):
+        return None
+
+    collection = get_briefs_collection()
+
+    query = {
+        "_id": ObjectId(brief_id),
+        "session_id": session_id,
+    }
+
+    changes = update.model_dump(
+        mode="json",
+        exclude_none=True,
+    )
+
+    # An empty update should not create an unnecessary revision.
+    if not changes:
+        return await get_brief(brief_id, session_id)
+
+    revision = {
+        "saved_at": "$$NOW",
+        "editable_brief": "$editable_brief",
+        "checklist": "$checklist",
+    }
+
+    update_pipeline = [
+        {
+            "$set": {
+                "revisions": {
+                    "$concatArrays": [
+                        "$revisions",
+                        [revision],
+                    ]
+                },
+                **{
+                    key: {"$literal": value}
+                    for key, value in changes.items()
+                },
+            }
+        }
+    ]
+
+    document = await collection.find_one_and_update(
+        query,
+        update_pipeline,
+        return_document=ReturnDocument.AFTER,
+    )
+
+    if document is None:
+        return None
+
+    return _document_to_brief(document)
+
+async def delete_brief(
+    brief_id: str,
+    session_id: str,
+) -> bool:
+    """Permanently delete a brief owned by the current session."""
+
+    if not ObjectId.is_valid(brief_id):
+        return False
+
+    collection = get_briefs_collection()
+
+    result = await collection.delete_one(
+        {
+            "_id": ObjectId(brief_id),
+            "session_id": session_id,
+        }
+    )
+
+    return result.deleted_count == 1

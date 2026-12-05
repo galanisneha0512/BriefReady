@@ -14,6 +14,8 @@ from backend.app.errors import (
     unexpected_error_handler,
     http_error_handler,
 )
+from backend.app.routers.briefs import router as briefs_router
+from backend.app.routers.analyze import router as analyze_router
 
 
 @asynccontextmanager
@@ -64,6 +66,11 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "X-Session-Id"],
 )
+
+
+# Register API routers
+app.include_router(briefs_router)
+app.include_router(analyze_router)
 
 
 @app.get("/health")

@@ -1,1 +1,305 @@
-{}
+{
+  "raw_text": "Hey! Need a clean, mobile-friendly website for my bakery 'Sweet Crumbs' before Diwali. Customers should be able to see our menu and order cakes easily. Keep it simple and budget-friendly. Let me know how fast we can launch!",
+  "project_type": "website",
+  "readiness": {
+    "score": 35,
+    "risk_level": "high",
+    "open_decisions": 9
+  },
+  "confirmed_items": [
+    {
+      "id": "c1",
+      "category": "identity",
+      "label": "Client / brand",
+      "status": "confirmed",
+      "exact_quote": "my bakery 'Sweet Crumbs'",
+      "start": 47,
+      "end": 71,
+      "verified": true,
+      "reason": null
+    },
+    {
+      "id": "c2",
+      "category": "deliverables",
+      "label": "Website",
+      "status": "confirmed",
+      "exact_quote": "website",
+      "start": 35,
+      "end": 42,
+      "verified": true,
+      "reason": null
+    },
+    {
+      "id": "c3",
+      "category": "functional_scope",
+      "label": "Mobile-friendly",
+      "status": "confirmed",
+      "exact_quote": "mobile-friendly",
+      "start": 19,
+      "end": 34,
+      "verified": true,
+      "reason": null
+    },
+    {
+      "id": "c4",
+      "category": "functional_scope",
+      "label": "Show menu",
+      "status": "confirmed",
+      "exact_quote": "see our menu",
+      "start": 115,
+      "end": 127,
+      "verified": true,
+      "reason": null
+    },
+    {
+      "id": "c5",
+      "category": "functional_scope",
+      "label": "Order cakes",
+      "status": "confirmed",
+      "exact_quote": "order cakes",
+      "start": 132,
+      "end": 143,
+      "verified": true,
+      "reason": null
+    }
+  ],
+  "unclear_items": [
+    {
+      "id": "u1",
+      "category": "deliverables",
+      "label": "Design style",
+      "status": "unclear",
+      "exact_quote": "clean",
+      "start": 12,
+      "end": 17,
+      "verified": true,
+      "reason": "Subjective; two designers would deliver two different sites."
+    },
+    {
+      "id": "u2",
+      "category": "functional_scope",
+      "label": "What 'order' means",
+      "status": "unclear",
+      "exact_quote": "order cakes easily",
+      "start": 132,
+      "end": 150,
+      "verified": true,
+      "reason": "Could be a payment gateway or a WhatsApp enquiry form: very different jobs."
+    },
+    {
+      "id": "u3",
+      "category": "timeline",
+      "label": "Launch date",
+      "status": "unclear",
+      "exact_quote": "before Diwali",
+      "start": 72,
+      "end": 85,
+      "verified": true,
+      "reason": "Not a deadline until a date and a review window are named."
+    },
+    {
+      "id": "u4",
+      "category": "budget",
+      "label": "Budget",
+      "status": "unclear",
+      "exact_quote": "budget-friendly",
+      "start": 171,
+      "end": 186,
+      "verified": true,
+      "reason": "No range given, so it cannot be priced against."
+    }
+  ],
+  "missing_items": [
+    {
+      "id": "m1",
+      "category": "deliverables",
+      "label": "Pages needed",
+      "status": "missing",
+      "exact_quote": null,
+      "start": null,
+      "end": null,
+      "verified": false,
+      "reason": "Sets the amount of design and build work."
+    },
+    {
+      "id": "m2",
+      "category": "assets_hosting",
+      "label": "Cake photos and menu text",
+      "status": "missing",
+      "exact_quote": null,
+      "start": null,
+      "end": null,
+      "verified": false,
+      "reason": "Content is the classic cause of late projects."
+    },
+    {
+      "id": "m3",
+      "category": "assets_hosting",
+      "label": "Domain and hosting owner",
+      "status": "missing",
+      "exact_quote": null,
+      "start": null,
+      "end": null,
+      "verified": false,
+      "reason": "Someone has to buy, configure and pay for them."
+    },
+    {
+      "id": "m4",
+      "category": "functional_scope",
+      "label": "Delivery area and pickup",
+      "status": "missing",
+      "exact_quote": null,
+      "start": null,
+      "end": null,
+      "verified": false,
+      "reason": "Changes what the order form must collect."
+    },
+    {
+      "id": "m5",
+      "category": "deliverables",
+      "label": "Revisions and 'done' criteria",
+      "status": "missing",
+      "exact_quote": null,
+      "start": null,
+      "end": null,
+      "verified": false,
+      "reason": "Without it, changes never formally end."
+    }
+  ],
+  "unverified_items": [],
+  "editable_brief": {
+    "client_name": {
+      "value": "Sweet Crumbs",
+      "status": "confirmed",
+      "item_id": "c1",
+      "edited": false
+    },
+    "project_type": {
+      "value": "Website",
+      "status": "confirmed",
+      "item_id": "c2",
+      "edited": false
+    },
+    "mobile_friendly": {
+      "value": "Yes",
+      "status": "confirmed",
+      "item_id": "c3",
+      "edited": false
+    },
+    "features": {
+      "value": "Show menu; order cakes",
+      "status": "confirmed",
+      "item_id": "c4",
+      "edited": false
+    },
+    "design_style": {
+      "value": "To be confirmed",
+      "status": "unclear",
+      "item_id": "u1",
+      "edited": false
+    },
+    "order_method": {
+      "value": "To be confirmed",
+      "status": "unclear",
+      "item_id": "u2",
+      "edited": false
+    },
+    "launch_date": {
+      "value": "To be confirmed",
+      "status": "unclear",
+      "item_id": "u3",
+      "edited": false
+    },
+    "budget": {
+      "value": "To be confirmed",
+      "status": "unclear",
+      "item_id": "u4",
+      "edited": false
+    },
+    "pages": {
+      "value": "To be confirmed",
+      "status": "missing",
+      "item_id": "m1",
+      "edited": false
+    },
+    "content_supplier": {
+      "value": "To be confirmed",
+      "status": "missing",
+      "item_id": "m2",
+      "edited": false
+    },
+    "domain_hosting": {
+      "value": "To be confirmed",
+      "status": "missing",
+      "item_id": "m3",
+      "edited": false
+    },
+    "delivery_pickup": {
+      "value": "To be confirmed",
+      "status": "missing",
+      "item_id": "m4",
+      "edited": false
+    },
+    "revisions_and_done": {
+      "value": "To be confirmed",
+      "status": "missing",
+      "item_id": "m5",
+      "edited": false
+    }
+  },
+  "checklist": [
+    {
+      "id": "k1",
+      "text": "Mobile-friendly website for Sweet Crumbs",
+      "item_id": "c3",
+      "done": false
+    },
+    {
+      "id": "k2",
+      "text": "Menu viewing for customers",
+      "item_id": "c4",
+      "done": false
+    },
+    {
+      "id": "k3",
+      "text": "Cake ordering for customers",
+      "item_id": "c5",
+      "done": false
+    }
+  ],
+  "client_questions": [
+    {
+      "id": "q1",
+      "priority": 1,
+      "text": "When you say customers should 'order cakes', do you want online payment, or an enquiry that comes to your WhatsApp?",
+      "item_id": "u2"
+    },
+    {
+      "id": "q2",
+      "priority": 2,
+      "text": "What is the exact launch date you have in mind for Diwali, and when would you like to review the site before it goes live?",
+      "item_id": "u3"
+    },
+    {
+      "id": "q3",
+      "priority": 3,
+      "text": "Roughly what budget range are you comfortable with?",
+      "item_id": "u4"
+    },
+    {
+      "id": "q4",
+      "priority": 4,
+      "text": "Do you already have cake photos and menu text, or do you need help creating them?",
+      "item_id": "m2"
+    },
+    {
+      "id": "q5",
+      "priority": 5,
+      "text": "Do you already own a domain name for the bakery, and do you deliver or only offer pickup?",
+      "item_id": "m3"
+    }
+  ],
+  "id": "665f1a2b3c4d5e6f7a8b9c0d",
+  "created_at": "2026-12-05T10:42:00Z",
+  "revisions": []
+}

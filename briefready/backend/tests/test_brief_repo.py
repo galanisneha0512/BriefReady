@@ -201,14 +201,18 @@ def test_update_brief(sample_analysis, session_id):
     brief_id = ObjectId()
 
     previous_field = BriefField(
-        value="To be confirmed",
-        status="missing",
+    label="Budget",
+    category="budget",
+    value="To be confirmed",
+    status="missing",
     )
 
     new_field = BriefField(
-        value="$500",
-        status="missing",
-        edited=True,
+    label="Budget",
+    category="budget",
+    value="$500",
+    status="missing",
+    edited=True,
     )
 
     update = BriefUpdate(

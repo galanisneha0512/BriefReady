@@ -1,122 +1,132 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { Navbar } from './components/common/Navbar';
+import { ShortcutsModal } from './components/common/ShortcutsModal';
+import { useSession } from './hooks/useSession';
+import { HistoryPage } from './pages/HistoryPage';
+import { HomePage } from './pages/HomePage';
+import { HowItWorksPage } from './pages/HowItWorksPage';
+import { NotFoundPage } from './pages/NotFoundPage';
+import { WorkspacePage } from './pages/WorkspacePage';
 
-function App() {
-  const [count, setCount] = useState(0)
+function AppShell() {
+  const navigate = useNavigate();
+  const { theme, toggleTheme, reduceGlass, toggleReduceGlass } = useSession();
+
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [statusPill, setStatusPill] = useState(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  const pillTimerRef = useRef(null);
+  const gPressedRef = useRef(0);
+
+  const showPill = useCallback((msg, duration = 2400) => {
+    setStatusPill(msg);
+    if (pillTimerRef.current) window.clearTimeout(pillTimerRef.current);
+    if (duration > 0) {
+      pillTimerRef.current = window.setTimeout(() => setStatusPill(null), duration);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Global shortcuts: ? for modal, G then H/N/W to navigate, Esc to close modal
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setShortcutsOpen(false);
+      } else if (e.key === 'g' || e.key === 'G') {
+        gPressedRef.current = Date.now();
+      } else if (Date.now() - gPressedRef.current < 1200) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'h') {
+          gPressedRef.current = 0;
+          navigate('/history');
+        } else if (lower === 'n') {
+          gPressedRef.current = 0;
+          navigate('/');
+        } else if (lower === 'w') {
+          gPressedRef.current = 0;
+          navigate('/workspace/demo');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navigate]);
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="min-h-screen relative overflow-x-clip bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body transition-colors duration-standard">
+      {/* Ambient Aurora Backdrop */}
+      <div aria-hidden="true" className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        <div className="aurora-orb absolute -top-24 -left-24 w-[480px] h-[480px] rounded-full bg-light-primary dark:bg-dark-primary opacity-10 blur-3xl" />
+        <div
+          className="aurora-orb absolute top-1/4 -right-24 w-[420px] h-[420px] rounded-full bg-ocean-light dark:bg-ocean opacity-25 dark:opacity-15 blur-3xl"
+          style={{ animationDelay: '-20s' }}
+        />
+        <div
+          className="aurora-orb absolute bottom-0 left-1/3 w-[520px] h-[420px] rounded-full bg-confirmed-highlight opacity-20 dark:opacity-10 blur-3xl"
+          style={{ animationDelay: '-40s' }}
+        />
+      </div>
 
-      <div className="ticks"></div>
+      <Navbar
+        theme={theme}
+        reduceGlass={reduceGlass}
+        isOffline={isOffline}
+        statusPill={statusPill}
+        undoBanner={null}
+        onToggleTheme={toggleTheme}
+        onToggleReduceGlass={() => {
+          toggleReduceGlass();
+          showPill(reduceGlass ? 'Liquid Glass enabled' : 'Solid frosted surfaces');
+        }}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+      />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      <Routes>
+        <Route path="/" element={<HomePage onNotify={showPill} />} />
+        <Route path="/workspace/:id" element={<WorkspacePage onNotify={showPill} />} />
+        <Route path="/history" element={<HistoryPage onNotify={showPill} />} />
+        <Route path="/how-it-works" element={<HowItWorksPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+    </div>
+  );
 }
 
-export default App
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppShell />
+    </BrowserRouter>
+  );
+}

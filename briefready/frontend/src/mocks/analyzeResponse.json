@@ -169,78 +169,104 @@
   "unverified_items": [],
   "editable_brief": {
     "client_name": {
+      "label": "Client / brand name",
+      "category": "identity",
       "value": "Sweet Crumbs",
       "status": "confirmed",
       "item_id": "c1",
       "edited": false
     },
     "project_type": {
+      "label": "Type of deliverable",
+      "category": "deliverables",
       "value": "Website",
       "status": "confirmed",
       "item_id": "c2",
       "edited": false
     },
     "mobile_friendly": {
+      "label": "Mobile-friendly",
+      "category": "functional_scope",
       "value": "Yes",
       "status": "confirmed",
       "item_id": "c3",
       "edited": false
     },
     "features": {
+      "label": "Core features",
+      "category": "functional_scope",
       "value": "Show menu; order cakes",
       "status": "confirmed",
       "item_id": "c4",
       "edited": false
     },
     "design_style": {
+      "label": "Design style",
+      "category": "deliverables",
       "value": "To be confirmed",
       "status": "unclear",
       "item_id": "u1",
       "edited": false
     },
     "order_method": {
+      "label": "How the main action works",
+      "category": "functional_scope",
       "value": "To be confirmed",
       "status": "unclear",
       "item_id": "u2",
       "edited": false
     },
     "launch_date": {
+      "label": "Launch / delivery date",
+      "category": "timeline",
       "value": "To be confirmed",
       "status": "unclear",
       "item_id": "u3",
       "edited": false
     },
     "budget": {
+      "label": "Budget range",
+      "category": "budget",
       "value": "To be confirmed",
       "status": "unclear",
       "item_id": "u4",
       "edited": false
     },
     "pages": {
+      "label": "Pages needed",
+      "category": "deliverables",
       "value": "To be confirmed",
       "status": "missing",
       "item_id": "m1",
       "edited": false
     },
     "content_supplier": {
+      "label": "Content supplier",
+      "category": "assets_hosting",
       "value": "To be confirmed",
       "status": "missing",
       "item_id": "m2",
       "edited": false
     },
     "domain_hosting": {
+      "label": "Domain and hosting",
+      "category": "assets_hosting",
       "value": "To be confirmed",
       "status": "missing",
       "item_id": "m3",
       "edited": false
     },
     "delivery_pickup": {
+      "label": "Delivery area and pickup",
+      "category": "functional_scope",
       "value": "To be confirmed",
       "status": "missing",
       "item_id": "m4",
       "edited": false
     },
     "revisions_and_done": {
+      "label": "Revisions and 'done' criteria",
+      "category": "deliverables",
       "value": "To be confirmed",
       "status": "missing",
       "item_id": "m5",
@@ -250,19 +276,25 @@
   "checklist": [
     {
       "id": "k1",
-      "text": "Mobile-friendly website for Sweet Crumbs",
-      "item_id": "c3",
+      "text": "Website: website",
+      "item_id": "c2",
       "done": false
     },
     {
       "id": "k2",
-      "text": "Menu viewing for customers",
-      "item_id": "c4",
+      "text": "Mobile-friendly: mobile-friendly",
+      "item_id": "c3",
       "done": false
     },
     {
       "id": "k3",
-      "text": "Cake ordering for customers",
+      "text": "Show menu: see our menu",
+      "item_id": "c4",
+      "done": false
+    },
+    {
+      "id": "k4",
+      "text": "Order cakes: order cakes",
       "item_id": "c5",
       "done": false
     }

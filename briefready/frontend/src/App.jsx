@@ -81,6 +81,7 @@ function AppShell() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [navigate]);
 
+export default function App() {
   return (
     <div className="min-h-screen relative overflow-x-clip bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body transition-colors duration-standard">
       {/* Ambient Aurora Backdrop */}

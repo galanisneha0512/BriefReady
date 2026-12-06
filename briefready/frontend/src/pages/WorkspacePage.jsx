@@ -1,0 +1,484 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { GitBranch, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Checklist } from '../components/brief/Checklist';
+import { EditableBrief } from '../components/brief/EditableBrief';
+import { ErrorMessage } from '../components/common/ErrorMessage';
+import { WorkspaceSkeleton } from '../components/common/Spinner';
+import { ExportBar } from '../components/export/ExportBar';
+import { QuestionList } from '../components/questions/QuestionList';
+import { AuditPanel } from '../components/workspace/AuditPanel';
+import { BriefEvolution } from '../components/workspace/BriefEvolution';
+import { ReadinessBadge } from '../components/workspace/ReadinessBadge';
+import { SplitPane } from '../components/workspace/SplitPane';
+import { useAnalysis } from '../hooks/useAnalysis';
+import { buildEvolutionEvents, formatTimestamp } from '../utils/exportBrief';
+import { PROJECT_TYPE_LABELS, getAllAuditItems, getBriefTitle } from '../utils/highlight';
+
+function pickInitialItemId(data) {
+  const defaultUnclear = data?.unclear_items?.find((i) => i.verified);
+  return defaultUnclear?.id ?? data?.confirmed_items?.[0]?.id ?? null;
+}
+
+/**
+ * Split-pane Workspace page (/workspace/:id):
+ * Left panel pins the immutable normalised raw_text with interactive highlights + rubric breakdown.
+ * Right panel houses Audit, Editable Brief + Checklist, Questions, and Brief Evolution Timeline.
+ * Props: onNotify ((msg: string) => void).
+ */
+export function WorkspacePage({ onNotify }) {
+  const { id } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { fetchBrief, patchBrief } = useAnalysis();
+
+  const initialBrief = location.state?.brief?.id === id ? location.state.brief : null;
+  const [brief, setBrief] = useState(initialBrief);
+  const [loading, setLoading] = useState(!initialBrief);
+  const [error, setError] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const [activeTab, setActiveTab] = useState('audit');
+  const [activeItemId, setActiveItemId] = useState(() => pickInitialItemId(initialBrief));
+  const [revisionsOpen, setRevisionsOpen] = useState(false);
+
+  const quoteRefs = useRef({});
+  const cardRefs = useRef({});
+
+  const loadWorkspace = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchBrief(id || 'demo');
+      setBrief(data);
+      setActiveItemId(pickInitialItemId(data));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchBrief, id]);
+
+  useEffect(() => {
+    if (initialBrief && initialBrief.id === id) {
+      return;
+    }
+    let active = true;
+    fetchBrief(id || 'demo')
+      .then((data) => {
+        if (!active) return;
+        setBrief(data);
+        setActiveItemId(pickInitialItemId(data));
+        setError(null);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err);
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, initialBrief, fetchBrief]);
+
+  const allItems = useMemo(() => getAllAuditItems(brief), [brief]);
+  const highlightItems = useMemo(
+    () => [...(brief?.confirmed_items || []), ...(brief?.unclear_items || [])],
+    [brief]
+  );
+  const activeItem = useMemo(
+    () => allItems.find((i) => i.id === activeItemId) || null,
+    [allItems, activeItemId]
+  );
+
+  const selectAuditItem = useCallback((item, alsoScrollCard = false) => {
+    if (!item) return;
+    setActiveItemId(item.id);
+    if (item.verified && item.start !== null) {
+      const span = quoteRefs.current[item.id];
+      if (span) {
+        span.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+    if (alsoScrollCard) {
+      setActiveTab('audit');
+      setTimeout(() => {
+        const card = cardRefs.current[item.id];
+        if (card) {
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 60);
+    }
+  }, []);
+
+  const handleSelectQuoteFromMessage = useCallback(
+    (itemId) => {
+      const target = allItems.find((i) => i.id === itemId);
+      if (target) {
+        selectAuditItem(target, true);
+      } else {
+        setActiveItemId(itemId);
+        setActiveTab('audit');
+      }
+    },
+    [allItems, selectAuditItem]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+      if (e.key === 'Escape') {
+        setActiveItemId(null);
+        setRevisionsOpen(false);
+      } else if ((e.key === 'j' || e.key === 'J') && allItems.length > 0) {
+        e.preventDefault();
+        const idx = allItems.findIndex((i) => i.id === activeItemId);
+        selectAuditItem(allItems[(idx + 1) % allItems.length], true);
+      } else if ((e.key === 'k' || e.key === 'K') && allItems.length > 0) {
+        e.preventDefault();
+        const idx = allItems.findIndex((i) => i.id === activeItemId);
+        selectAuditItem(allItems[(idx - 1 + allItems.length) % allItems.length], true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [allItems, activeItemId, selectAuditItem]);
+
+  const handleSaveField = async (fieldKey, newValue) => {
+    if (!brief) return;
+    setIsSaving(true);
+    try {
+      const nextEditable = {
+        ...brief.editable_brief,
+        [fieldKey]: {
+          ...brief.editable_brief[fieldKey],
+          value: newValue,
+          edited: true,
+        },
+      };
+      const updated = await patchBrief(brief.id, { editable_brief: nextEditable }, brief);
+      setBrief(updated);
+      onNotify?.('Brief saved \u00b7 revision recorded');
+    } catch (err) {
+      onNotify?.(err?.message || 'Could not save edit');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleToggleChecklist = async (entryId) => {
+    if (!brief) return;
+    const nextChecklist = (brief.checklist || []).map((entry) =>
+      entry.id === entryId ? { ...entry, done: !entry.done } : entry
+    );
+    setBrief((prev) => ({ ...prev, checklist: nextChecklist }));
+    try {
+      const updated = await patchBrief(brief.id, { checklist: nextChecklist }, brief);
+      setBrief(updated);
+      onNotify?.('Checklist updated');
+    } catch {
+      setBrief(brief);
+      onNotify?.('Failed to update checklist');
+    }
+  };
+
+  const handleAddChecklistItem = async (text) => {
+    if (!brief) return;
+    const newEntry = {
+      id: `k-${Date.now()}`,
+      text,
+      item_id: null,
+      done: false,
+    };
+    const nextChecklist = [...(brief.checklist || []), newEntry];
+    try {
+      const updated = await patchBrief(brief.id, { checklist: nextChecklist }, brief);
+      setBrief(updated);
+      onNotify?.('Added deliverable');
+    } catch {
+      onNotify?.('Failed to add deliverable');
+    }
+  };
+
+  const handleRestoreRevision = async (rev) => {
+    if (!brief || !rev) return;
+    setIsSaving(true);
+    try {
+      const updated = await patchBrief(
+        brief.id,
+        {
+          editable_brief: rev.editable_brief,
+          checklist: rev.checklist,
+        },
+        brief
+      );
+      setBrief(updated);
+      setRevisionsOpen(false);
+      onNotify?.('Revision restored');
+    } catch (err) {
+      onNotify?.(err?.message || 'Could not restore revision');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const revisionTimeline = useMemo(() => {
+    const list = brief?.revisions || [];
+    return list
+      .map((rev, idx) => {
+        const nextState = idx + 1 < list.length ? list[idx + 1] : brief;
+        const events = buildEvolutionEvents(rev, nextState);
+        return {
+          rev,
+          versionNumber: idx + 2,
+          events,
+        };
+      })
+      .reverse();
+  }, [brief]);
+
+  const title = getBriefTitle(brief);
+  const projectLabel = PROJECT_TYPE_LABELS[brief?.project_type] || 'Project';
+  const auditCount =
+    (brief?.confirmed_items?.length || 0) +
+    (brief?.unclear_items?.length || 0) +
+    (brief?.missing_items?.length || 0);
+  const briefFieldCount = Object.keys(brief?.editable_brief || {}).length;
+  const questionCount = brief?.client_questions?.length || 0;
+  const versionCount = (brief?.revisions?.length || 0) + 1;
+
+  return (
+    <>
+      <main className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-32 md:pb-12">
+        {loading ? (
+          <WorkspaceSkeleton />
+        ) : error ? (
+          <div className="max-w-xl mx-auto pt-6">
+            <ErrorMessage
+              error={error}
+              onRetry={loadWorkspace}
+              onBack={() => navigate('/')}
+              onUseDemo={() => navigate('/workspace/demo')}
+            />
+          </div>
+        ) : brief ? (
+          <>
+            {/* Top Workspace Glass Capsule */}
+            <section className="relative z-30 liquid-glass rounded-xl p-4 sm:p-6 mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1 min-w-0">
+                <nav
+                  aria-label="Breadcrumb"
+                  className="flex flex-wrap items-center gap-1.5 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                >
+                  <Link to="/history" className="hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                    History
+                  </Link>
+                  <span>/</span>
+                  <span className="px-2 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-label-sm">
+                    {projectLabel}
+                  </span>
+                  {brief.is_demo && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
+                      <Sparkles className="w-3 h-3" aria-hidden="true" />
+                      Demo preview
+                    </span>
+                  )}
+                </nav>
+
+                <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface truncate">
+                  {title}
+                </h1>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <ReadinessBadge readiness={brief.readiness} />
+                <ExportBar
+                  brief={brief}
+                  onOpenRevisions={() => setRevisionsOpen(true)}
+                  onNotify={onNotify}
+                />
+              </div>
+            </section>
+
+            {/* Left / Right Split Workspace */}
+            <SplitPane
+              brief={brief}
+              rawText={brief.raw_text}
+              highlightItems={highlightItems}
+              activeItemId={activeItemId}
+              activeItem={activeItem}
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              onSelectQuoteFromMessage={handleSelectQuoteFromMessage}
+              quoteRefs={quoteRefs}
+              rightTabsMeta={[
+                { key: 'audit', label: 'Audit', count: auditCount },
+                { key: 'brief', label: 'Brief & Checklist', count: briefFieldCount },
+                { key: 'questions', label: 'Questions', count: questionCount },
+                { key: 'evolution', label: 'Evolution', count: versionCount },
+              ]}
+            >
+              {activeTab === 'audit' && (
+                <AuditPanel
+                  confirmedItems={brief.confirmed_items}
+                  unclearItems={brief.unclear_items}
+                  missingItems={brief.missing_items}
+                  unverifiedItems={brief.unverified_items}
+                  activeItemId={activeItemId}
+                  onSelectItem={(item) => selectAuditItem(item, false)}
+                  cardRefs={cardRefs}
+                />
+              )}
+
+              {activeTab === 'brief' && (
+                <div className="flex flex-col gap-6">
+                  <EditableBrief
+                    editableBrief={brief.editable_brief}
+                    isSaving={isSaving}
+                    onSaveField={handleSaveField}
+                    onInspectItem={handleSelectQuoteFromMessage}
+                  />
+                  <Checklist
+                    items={brief.checklist}
+                    onToggle={handleToggleChecklist}
+                    onAddItem={handleAddChecklistItem}
+                    onInspectItem={handleSelectQuoteFromMessage}
+                  />
+                </div>
+              )}
+
+              {activeTab === 'questions' && (
+                <QuestionList
+                  brief={brief}
+                  onSelectRelatedItem={handleSelectQuoteFromMessage}
+                  onNotify={onNotify}
+                />
+              )}
+
+              {activeTab === 'evolution' && (
+                <BriefEvolution
+                  brief={brief}
+                  isSaving={isSaving}
+                  onRestoreRevision={handleRestoreRevision}
+                  onGoToBriefTab={() => setActiveTab('brief')}
+                />
+              )}
+            </SplitPane>
+          </>
+        ) : null}
+      </main>
+
+      {/* Revisions Slide-Over Glass Drawer */}
+      {revisionsOpen && brief && (
+        <div
+          className="fixed inset-0 z-[100] bg-light-on-background/40 backdrop-blur-sm flex justify-end"
+          onClick={() => setRevisionsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Brief revisions"
+        >
+          <div
+            className="w-full max-w-[440px] h-full bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-2xl border-l border-light-outline dark:border-dark-outline shadow-2xl p-6 flex flex-col gap-4 overflow-y-auto fade-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-light-outline dark:border-dark-outline">
+              <div>
+                <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                  Revision history
+                </h2>
+                <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  Snapshots saved automatically on every edit.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close revisions"
+                onClick={() => setRevisionsOpen(false)}
+                className="liquid-glass w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-lg border border-light-primary/35 dark:border-dark-primary/35 bg-light-primary-tint/45 dark:bg-dark-primary-tint/45">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-label-sm font-semibold text-light-primary dark:text-dark-primary">
+                  Current active brief
+                </span>
+                <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  {(brief.revisions || []).length} snapshot
+                  {(brief.revisions || []).length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <p className="text-body-md text-light-on-surface dark:text-dark-on-surface mb-2">
+                {Object.values(brief.editable_brief || {}).filter((f) => f.edited).length} human
+                edits &middot; {(brief.checklist || []).filter((c) => c.done).length}/
+                {(brief.checklist || []).length} checklist done
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setRevisionsOpen(false);
+                  setActiveTab('evolution');
+                }}
+                className="text-label-sm font-semibold text-light-primary dark:text-dark-primary inline-flex items-center gap-1 hover:underline cursor-pointer"
+              >
+                <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
+                Open full Evolution Timeline &rarr;
+              </button>
+            </div>
+
+            {revisionTimeline.length === 0 ? (
+              <div className="p-4 rounded-lg border border-dashed border-light-outline dark:border-dark-outline text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                No prior snapshots yet. Edit any field in <strong>Brief &amp; Checklist</strong> or
+                toggle a deliverable &mdash; your previous state will appear here so you can compare
+                and restore anytime.
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {revisionTimeline.map(({ rev, versionNumber, events }) => (
+                  <div
+                    key={`${rev.saved_at}-${versionNumber}`}
+                    className="p-4 rounded-lg border border-light-outline dark:border-dark-outline bg-light-paper dark:bg-dark-paper flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-label-sm font-semibold text-light-primary dark:text-dark-primary">
+                        Version {versionNumber} &middot; {formatTimestamp(rev.saved_at)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleRestoreRevision(rev)}
+                        className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-1 cursor-pointer hover:scale-[1.03] transition-transform"
+                      >
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                        Restore
+                      </button>
+                    </div>
+
+                    {events.length > 0 ? (
+                      <ul className="flex flex-col gap-1 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                        {events.map((ev, i) => (
+                          <li key={i} className="font-mono text-mono-sm">
+                            &bull; {ev.title}
+                            {ev.detail ? ` (${ev.detail})` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                        Saved prior brief &amp; checklist state.
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

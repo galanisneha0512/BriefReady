@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>BriefReady: know what your client asked for before you quote</title>
+    <title>BriefReady &mdash; Know exactly what your client asked for, before you quote.</title>
     <meta
       name="description"
-      content="Paste a client message. BriefReady shows what was confirmed, what is vague and what is missing, with the client's exact words as proof."
+      content="Turn a vague client WhatsApp, email or Slack message into an evidence-verified project brief. Nothing is invented."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,20 +14,8 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script>
-      // Apply the saved theme before first paint so there is no flash.
-      (function () {
-        try {
-          var t = localStorage.getItem("briefready_theme");
-          var dark = t
-            ? t === "dark"
-            : window.matchMedia("(prefers-color-scheme: dark)").matches;
-          if (dark) document.documentElement.classList.add("dark");
-        } catch (e) {}
-      })();
-    </script>
   </head>
-  <body>
+  <body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body min-h-screen relative overflow-x-clip transition-colors duration-standard">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

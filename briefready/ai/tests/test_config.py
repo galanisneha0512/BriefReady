@@ -3,7 +3,7 @@
 import pytest
 
 from ai import config
-from ai.errors import AIBadResponseError, AIError, AIUnavailableError, InvalidInputError
+from ai.errors import AIBadResponseError, AIError, AIUnavailableError, InputTooLongError, InvalidInputError
 
 
 def test_missing_api_key_raises_a_user_safe_error(monkeypatch):
@@ -20,6 +20,8 @@ def test_api_key_is_read_and_trimmed(monkeypatch):
 
 def test_error_codes_match_the_api_contract():
     assert InvalidInputError().code == "EMPTY_INPUT"
+    assert InputTooLongError().code == "INPUT_TOO_LONG"
+    assert issubclass(InputTooLongError, InvalidInputError)
     assert AIBadResponseError().code == "AI_BAD_RESPONSE"
     assert AIUnavailableError().code == "AI_UNAVAILABLE"
     assert issubclass(AIUnavailableError, AIError)    # backend can catch the base class

@@ -29,7 +29,8 @@ import re
 from dataclasses import dataclass, field
 
 from ai.normalizer import normalize_text
-from ai.schemas import ExtractedItem, Item, ItemStatus
+from ai.rubric import decisions_for
+from ai.schemas import ExtractedItem, Item, ItemStatus, ProjectType
 
 # A quote shorter than this is rejected: "a" or "I" appears everywhere, so matching
 # it is meaningless evidence. Two characters still allows real short quotes like "AI" or "UI".
@@ -41,6 +42,7 @@ REASON_QUOTE_NOT_FOUND = (
     "The AI cited wording that does not appear in the client's message, so it was not used."
 )
 REASON_NO_QUOTE = "The AI gave no supporting quote for this item, so it was not used."
+REASON_NOT_ADDRESSED = "No supporting wording was found in the message. The builder needs: {look_for}"
 
 
 # ----------------------------------------------------------------------------
@@ -174,3 +176,44 @@ def verify_items(raw_text: str, extracted: list[ExtractedItem]) -> VerificationR
         ))
 
     return result
+
+
+# ----------------------------------------------------------------------------
+# Stage 4b: completeness. Did every checklist decision get an answer?
+# ----------------------------------------------------------------------------
+
+def _norm_label(label: str) -> str:
+    return " ".join(label.lower().split())
+
+
+def fill_uncovered_decisions(result: VerificationResult, project_type: ProjectType) -> list[Item]:
+    """
+    Make sure EVERY decision on the project type's checklist ends up as confirmed, unclear or missing.
+
+    Why: the plan promises "a fixed checklist finds the gaps the same way every time" (section 3.5).
+    If we relied on Gemini alone, a skipped decision would silently vanish from the audit, the
+    score and the brief. So any checklist decision with no VERIFIED answer is added as MISSING.
+
+    A decision counts as answered only if a confirmed / unclear / missing item carries its label.
+    A claim that failed verification (in `unverified`) does NOT answer it: the client did not
+    provably say it, so it stays a gap.
+
+    Known trade-off: matching is by label. The prompt tells Gemini to reuse checklist labels exactly;
+    if it renames one, we add a Missing row for the decision and the renamed item stays as an extra.
+    That errs on the safe side (one extra question) and never invents a fact.
+
+    Mutates `result.missing` and returns the items it added (handy for logging and tests).
+    """
+    answered = {_norm_label(i.label) for i in result.confirmed + result.unclear + result.missing}
+    added: list[Item] = []
+    for decision in decisions_for(project_type):
+        if _norm_label(decision.label) in answered:
+            continue
+        item = Item(
+            id=f"m{len(result.missing) + 1}", category=decision.category, label=decision.label,
+            status=ItemStatus.MISSING, exact_quote=None,
+            reason=REASON_NOT_ADDRESSED.format(look_for=decision.look_for),
+        )
+        result.missing.append(item)
+        added.append(item)
+    return added

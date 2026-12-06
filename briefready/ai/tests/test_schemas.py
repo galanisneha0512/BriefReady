@@ -52,15 +52,15 @@ def test_missing_item_cannot_carry_a_quote():
 
 def test_unclear_field_must_say_to_be_confirmed():
     with pytest.raises(ValidationError):
-        BriefField(value="2 weeks", status=ItemStatus.UNCLEAR)   # an invented default
+        BriefField(label="Launch date", category=Category.TIMELINE, value="2 weeks", status=ItemStatus.UNCLEAR)   # an invented default
 
 
 def test_unclear_field_ok_with_placeholder():
-    assert BriefField(value=TO_BE_CONFIRMED, status=ItemStatus.UNCLEAR)
+    assert BriefField(label="Launch date", category=Category.TIMELINE, value=TO_BE_CONFIRMED, status=ItemStatus.UNCLEAR)
 
 
 def test_human_edit_may_fill_an_unclear_field():
-    assert BriefField(value="14 Nov 2026", status=ItemStatus.UNCLEAR, edited=True)
+    assert BriefField(label="Launch date", category=Category.TIMELINE, value="14 Nov 2026", status=ItemStatus.UNCLEAR, edited=True)
 
 
 # ---------- AnalysisResult bucket rules --------------------------------------

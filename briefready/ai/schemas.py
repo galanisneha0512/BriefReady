@@ -187,8 +187,12 @@ class Readiness(BaseModel):
 
 
 class BriefField(BaseModel):
-    """One line of the editable brief, e.g. 'launch_date'."""
+    """One line of the editable brief. The dict key in `editable_brief` is a stable slug, e.g. 'launch_delivery_date'."""
 
+    # Display text and grouping for the UI. Without these Palak would have to turn
+    # 'launch_delivery_date' back into a heading, and could not group rows by pillar.
+    label: str = Field(description="Row title shown to the user, e.g. 'Launch / delivery date'.")
+    category: Category = Field(description="Rubric pillar; the UI groups rows under one heading per pillar.")
     value: str
     status: ItemStatus
     item_id: str | None = Field(default=None, description="The audit Item this field came from.")

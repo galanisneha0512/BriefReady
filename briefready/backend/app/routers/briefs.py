@@ -1,0 +1,135 @@
+from typing import Annotated
+from datetime import datetime
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+
+from ai.schemas import ProjectType
+from backend.app.session import get_session_id
+from backend.app.services.brief_repo import list_briefs
+
+from ai.schemas import Brief
+from backend.app.errors import APIError
+from backend.app.services.brief_repo import get_brief
+
+from ai.schemas import BriefUpdate
+from backend.app.services.brief_repo import update_brief
+
+from fastapi import Response
+from backend.app.services.brief_repo import delete_brief
+
+
+router = APIRouter(
+    prefix="/api/briefs",
+    tags=["Briefs"],
+)
+
+
+class BriefSummary(BaseModel):
+    """Lightweight representation of a saved brief."""
+
+    id: str
+    created_at: datetime
+    project_type: ProjectType
+    readiness_score: int
+    preview: str
+
+
+class BriefListResponse(BaseModel):
+    """Response containing the session's brief history."""
+
+    briefs: list[BriefSummary]
+
+
+@router.get("", response_model=BriefListResponse)
+async def get_brief_history(
+    session_id: Annotated[str, Depends(get_session_id)],
+) -> BriefListResponse:
+    """Return saved briefs belonging to the current session."""
+
+    briefs = await list_briefs(session_id)
+
+    summaries = []
+
+    for brief in briefs:
+        preview = brief.raw_text[:100]
+
+        if len(brief.raw_text) > 100:
+            preview += "..."
+
+        summaries.append(
+            BriefSummary(
+                id=brief.id,
+                created_at=brief.created_at,
+                project_type=brief.project_type,
+                readiness_score=brief.readiness.score,
+                preview=preview,
+            )
+        )
+
+    return BriefListResponse(briefs=summaries)
+
+
+@router.get("/{brief_id}", response_model=Brief)
+async def get_saved_brief(
+    brief_id: str,
+    session_id: Annotated[str, Depends(get_session_id)],
+) -> Brief:
+    """Retrieve an individual brief belonging to the current session."""
+
+    brief = await get_brief(brief_id, session_id)
+
+    if brief is None:
+        raise APIError(
+            status_code=404,
+            code="NOT_FOUND",
+            message="Brief not found.",
+        )
+
+    return brief
+
+
+@router.patch("/{brief_id}", response_model=Brief)
+async def update_saved_brief(
+    brief_id: str,
+    payload: BriefUpdate,
+    session_id: Annotated[str, Depends(get_session_id)],
+) -> Brief:
+    """Save user edits while preserving previous versions."""
+
+    brief = await update_brief(
+        brief_id,
+        session_id,
+        payload,
+    )
+
+    if brief is None:
+        raise APIError(
+            status_code=404,
+            code="NOT_FOUND",
+            message="Brief not found.",
+        )
+
+    return brief
+
+
+@router.delete("/{brief_id}", status_code=204)
+async def delete_saved_brief(
+    brief_id: str,
+    session_id: Annotated[str, Depends(get_session_id)],
+) -> Response:
+    """Permanently delete a brief belonging to the current session."""
+
+    deleted = await delete_brief(
+        brief_id,
+        session_id,
+    )
+
+    if not deleted:
+        raise APIError(
+            status_code=404,
+            code="NOT_FOUND",
+            message="Brief not found.",
+        )
+
+    return Response(status_code=204)

@@ -12,6 +12,7 @@ WHY THIS FILE EXISTS
         exc.code             HTTP status
         -------------------  -----------
         EMPTY_INPUT          422
+        INPUT_TOO_LONG       422
         AI_BAD_RESPONSE      502
         AI_UNAVAILABLE       503
         INTERNAL_ERROR       500   (anything unexpected)
@@ -38,6 +39,13 @@ class InvalidInputError(AIError):
 
     code = "EMPTY_INPUT"
     default_message = "Please paste a client message."
+
+
+class InputTooLongError(InvalidInputError):
+    """Longer than schemas.MAX_RAW_TEXT_CHARS. A subclass, so `except InvalidInputError` still catches it."""
+
+    code = "INPUT_TOO_LONG"
+    default_message = "That message is too long. Please shorten it and try again."
 
 
 class AIBadResponseError(AIError):

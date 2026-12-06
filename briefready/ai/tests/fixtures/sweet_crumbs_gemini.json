@@ -1,0 +1,157 @@
+{
+  "items": [
+    {
+      "category": "identity",
+      "label": "Client / brand name",
+      "status": "confirmed",
+      "exact_quote": "my bakery 'Sweet Crumbs'",
+      "reason": null
+    },
+    {
+      "category": "identity",
+      "label": "Target audience",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "The builder needs to know who the customers are (local buyers, gifting, corporate orders)."
+    },
+    {
+      "category": "deliverables",
+      "label": "Type of deliverable",
+      "status": "confirmed",
+      "exact_quote": "website",
+      "reason": null
+    },
+    {
+      "category": "deliverables",
+      "label": "Size of the work",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "Sets the amount of design and build work (number and type of pages)."
+    },
+    {
+      "category": "deliverables",
+      "label": "Design style",
+      "status": "unclear",
+      "exact_quote": "clean",
+      "reason": "Subjective; two designers would deliver two different sites."
+    },
+    {
+      "category": "deliverables",
+      "label": "Revisions and 'done' criteria",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "Without it, changes never formally end."
+    },
+    {
+      "category": "functional_scope",
+      "label": "Core features",
+      "status": "confirmed",
+      "exact_quote": "see our menu and order cakes",
+      "reason": null
+    },
+    {
+      "category": "functional_scope",
+      "label": "How the main action works",
+      "status": "unclear",
+      "exact_quote": "order cakes easily",
+      "reason": "Could mean online payment or a WhatsApp enquiry form, which are very different jobs."
+    },
+    {
+      "category": "functional_scope",
+      "label": "Payments and enquiries",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "Decides whether a payment gateway is needed."
+    },
+    {
+      "category": "functional_scope",
+      "label": "Content updates",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "Decides whether the owner needs to edit the menu herself."
+    },
+    {
+      "category": "functional_scope",
+      "label": "Mobile-friendly",
+      "status": "confirmed",
+      "exact_quote": "mobile-friendly",
+      "reason": null
+    },
+    {
+      "category": "timeline",
+      "label": "Launch / delivery date",
+      "status": "unclear",
+      "exact_quote": "before Diwali",
+      "reason": "Not a deadline until a date and a review window are named."
+    },
+    {
+      "category": "timeline",
+      "label": "Review time",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "Reviews and approvals decide how long the project really takes."
+    },
+    {
+      "category": "budget",
+      "label": "Budget range",
+      "status": "unclear",
+      "exact_quote": "budget-friendly",
+      "reason": "No range given, so it cannot be priced against."
+    },
+    {
+      "category": "budget",
+      "label": "Payment terms",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "Advance and milestones must be agreed before work starts."
+    },
+    {
+      "category": "assets_hosting",
+      "label": "Content supplier",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "Content is the classic cause of late projects."
+    },
+    {
+      "category": "assets_hosting",
+      "label": "Ownership after delivery",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "Decides who maintains the site and owns the files."
+    },
+    {
+      "category": "assets_hosting",
+      "label": "Domain and hosting",
+      "status": "missing",
+      "exact_quote": null,
+      "reason": "Someone has to buy, configure and pay for them."
+    }
+  ],
+  "questions": [
+    {
+      "text": "When you say customers should \"order cakes\", do you want online payment, or an enquiry that reaches you on WhatsApp?",
+      "priority": 1,
+      "about_label": "How the main action works"
+    },
+    {
+      "text": "What is the exact launch date you have in mind for Diwali, and when can you review the site before it goes live?",
+      "priority": 2,
+      "about_label": "Launch / delivery date"
+    },
+    {
+      "text": "Roughly what budget range are you comfortable with?",
+      "priority": 3,
+      "about_label": "Budget range"
+    },
+    {
+      "text": "Do you already have cake photos and menu text, or do you need help creating them?",
+      "priority": 4,
+      "about_label": "Content supplier"
+    },
+    {
+      "text": "Do you already own a domain name for the bakery?",
+      "priority": 5,
+      "about_label": "Domain and hosting"
+    }
+  ]
+}

@@ -5,6 +5,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+import os
+
+from backend.app.gemini_diagnostic import run_gemini_diagnostic
+
 from backend.app.config import settings
 from backend.app.db import connect_db, close_db
 from backend.app.errors import (
@@ -18,15 +22,25 @@ from backend.app.routers.briefs import router as briefs_router
 from backend.app.routers.analyze import router as analyze_router
 
 
+# @asynccontextmanager
+# async def lifespan(app: FastAPI):
+#     await connect_db()
+
+#     try:
+#         yield
+#     finally:
+#         await close_db()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await connect_db()
 
     try:
+        if os.getenv("RENDER") == "true":
+            await run_gemini_diagnostic()
+
         yield
     finally:
         await close_db()
-
 
 app = FastAPI(
     title="BriefReady API",

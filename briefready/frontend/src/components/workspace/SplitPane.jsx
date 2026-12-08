@@ -74,7 +74,7 @@ export function SplitPane({
       {/* Mobile Segmented Control (< md) */}
       <div className="md:hidden mb-4 sticky top-20 z-20">
         <div
-          className="liquid-glass rounded-full p-1 flex items-center gap-1 overflow-x-auto"
+          className="liquid-glass solid-navigation rounded-full p-1 flex items-center gap-1 overflow-x-auto"
           role="tablist"
           aria-label="Mobile workspace view"
         >
@@ -113,7 +113,7 @@ export function SplitPane({
       <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT PANEL */}
         <aside
-          className={`lg:col-span-5 lg:sticky lg:top-24 lg:self-start ${
+          className={`min-w-0 lg:col-span-5 lg:sticky lg:top-24 lg:self-start ${
             mobileTab === 'message' ? 'block' : 'hidden lg:block'
           }`}
         >
@@ -130,7 +130,7 @@ export function SplitPane({
 
         {/* RIGHT PANEL */}
         <section
-          className={`lg:col-span-7 flex flex-col gap-4 ${
+          className={`min-w-0 lg:col-span-7 flex flex-col gap-4 ${
             mobileTab === 'message' ? 'hidden md:flex' : 'flex'
           }`}
         >
@@ -139,7 +139,7 @@ export function SplitPane({
             <div
               role="tablist"
               aria-label="Workspace tabs"
-              className="liquid-glass rounded-full p-1 inline-flex flex-wrap items-center gap-1"
+              className="liquid-glass solid-navigation rounded-full p-1 inline-flex flex-wrap items-center gap-1"
             >
               {rightTabsMeta.map((tab) => {
                 const isActive = activeTab === tab.key;

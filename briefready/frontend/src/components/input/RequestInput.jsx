@@ -115,13 +115,13 @@ export function RequestInput({
         </div>
 
         {/* Try a sample dropdown */}
-        <div className="relative" ref={dropdownRef}>
+        <div className="relative w-full sm:w-auto" ref={dropdownRef}>
           <Button
             variant="glass"
             size="md"
             aria-expanded={sampleOpen}
             onClick={() => setSampleOpen((prev) => !prev)}
-            className="text-light-primary dark:text-dark-primary"
+            className="w-full sm:w-auto text-light-primary dark:text-dark-primary"
           >
             <Sparkles className="w-4 h-4" aria-hidden="true" />
             <span>Try a sample</span>
@@ -134,7 +134,7 @@ export function RequestInput({
           </Button>
 
           {sampleOpen && (
-            <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-2 z-40 flex flex-col gap-1 fade-slide-up">
+            <div className="relative sm:absolute left-0 sm:left-auto sm:right-0 mt-2 w-full sm:w-80 max-h-[50dvh] overflow-y-auto bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-2 z-40 flex flex-col gap-1 fade-slide-up">
               {SAMPLE_MESSAGES.map((sample) => (
                 <button
                   key={sample.key}

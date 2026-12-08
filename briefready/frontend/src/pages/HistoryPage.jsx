@@ -27,6 +27,16 @@ export function HistoryPage({ onNotify }) {
   const [isDemoOnly, setIsDemoOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState('table');
+  const [isMobile, setIsMobile] = useState(
+    () => window.matchMedia('(max-width: 767px)').matches
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)');
+    const update = () => setIsMobile(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [riskFilter, setRiskFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('newest');
@@ -129,7 +139,7 @@ export function HistoryPage({ onNotify }) {
             )}
           </div>
 
-          <div className="liquid-glass rounded-full p-1 inline-flex items-center gap-1">
+          <div className="liquid-glass rounded-full p-1 hidden md:inline-flex items-center gap-1">
             <button
               type="button"
               onClick={() => setViewMode('table')}
@@ -207,7 +217,7 @@ export function HistoryPage({ onNotify }) {
               }}
               placeholder="Search briefs..."
               aria-label="Search saved briefs"
-              className="min-h-[40px] px-3 py-1 rounded-full bg-light-surface/80 dark:bg-dark-surface/80 border border-light-outline dark:border-dark-outline text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
+              className="w-full sm:w-auto min-w-0 min-h-[40px] px-3 py-1 rounded-full bg-light-surface/80 dark:bg-dark-surface/80 border border-light-outline dark:border-dark-outline text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
             />
             <select
               aria-label="Sort briefs"
@@ -262,7 +272,7 @@ export function HistoryPage({ onNotify }) {
               </Link>
             </div>
           </section>
-        ) : viewMode === 'table' ? (
+        ) : !isMobile && viewMode === 'table' ? (
           <section className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg overflow-hidden shadow-sm mb-6">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">

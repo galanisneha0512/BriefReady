@@ -228,6 +228,15 @@ class ClientQuestion(BaseModel):
     item_id: str | None = None
 
 
+class VerificationProof(BaseModel):
+    """Deterministic evidence-verification statistics."""
+
+    exact_matches: int = Field(ge=0)
+    tolerant_matches: int = Field(ge=0)
+    unverified_items: int = Field(ge=0)
+    normalization_changed: bool
+
+
 class AnalysisResult(BaseModel):
     """
     What ai.pipeline.analyze_request() returns.
@@ -239,6 +248,7 @@ class AnalysisResult(BaseModel):
     raw_text: str
     project_type: ProjectType
     readiness: Readiness
+    verification_proof: VerificationProof | None = None
 
     confirmed_items: list[Item] = Field(default_factory=list)
     unclear_items: list[Item] = Field(default_factory=list)
@@ -280,6 +290,7 @@ class Revision(BaseModel):
     saved_at: datetime
     editable_brief: dict[str, BriefField]
     checklist: list[ChecklistEntry]
+    readiness: Readiness | None = None
 
 
 class Brief(AnalysisResult):

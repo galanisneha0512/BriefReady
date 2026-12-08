@@ -105,7 +105,7 @@ export function AuditPanel({
       </div>
 
       {/* Sticky Glass Filter + Search Bar */}
-      <div className="liquid-glass rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 lg:sticky lg:top-24 z-20">
+      <div className="liquid-glass solid-navigation rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 lg:sticky lg:top-24 z-20">
         <div className="flex flex-wrap items-center gap-1">
           {filterButtons.map(([key, label]) => {
             const active = filter === key;

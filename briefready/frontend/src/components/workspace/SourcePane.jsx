@@ -31,7 +31,10 @@ export function SourcePane({
   const verifiedCount =
     (brief?.confirmed_items || []).filter((i) => i.verified).length +
     (brief?.unclear_items || []).filter((i) => i.verified).length;
-  const blockedCount = (brief?.unverified_items || []).length;
+  const proof = brief?.verification_proof;
+  const blockedCount =
+    proof?.unverified_items ??
+    (brief?.unverified_items || []).length;
   const totalProposed = verifiedCount + blockedCount;
 
   return (
@@ -43,7 +46,7 @@ export function SourcePane({
             <span>Client&apos;s message &middot; Normalised &amp; read-only</span>
           </div>
           <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">
-            {(rawText || '').length} chars
+            {Array.from(rawText || '').length} chars
           </span>
         </div>
 
@@ -216,13 +219,24 @@ export function SourcePane({
             )}
             <span>
               {totalProposed > 0
-                ? `${verifiedCount}/${totalProposed} AI quotes verified verbatim`
-                : '0 claims fabricated'}
+                ? `${verifiedCount}/${totalProposed} evidence items matched`
+                : 'No evidence items to verify'}
             </span>
           </span>
           <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
             {blockedCount} blocked
           </span>
+          {proof && (
+            <div className="w-full flex flex-wrap gap-x-3 gap-y-1 text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              <span>{proof.exact_matches} exact</span>
+              <span>{proof.tolerant_matches} formatting-tolerant</span>
+              <span>
+                {proof.normalization_changed
+                  ? 'Input normalised'
+                  : 'Input unchanged'}
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </div>

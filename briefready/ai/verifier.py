@@ -114,6 +114,8 @@ class VerificationResult:
     unclear: list[Item] = field(default_factory=list)      # ids u1, u2, ...  (all verified)
     missing: list[Item] = field(default_factory=list)      # ids m1, m2, ...  (no quote by definition)
     unverified: list[Item] = field(default_factory=list)   # ids x1, x2, ...  (claims we could not prove)
+    exact_matches: int = 0
+    tolerant_matches: int = 0
 
 
 def _label(item: ExtractedItem) -> str:
@@ -151,7 +153,15 @@ def verify_items(raw_text: str, extracted: list[ExtractedItem]) -> VerificationR
     confirmed_found.sort(key=lambda pair: pair[1].start)
     unclear_found.sort(key=lambda pair: pair[1].start)
 
-    result = VerificationResult()
+    matches = [
+        match
+        for _, match in confirmed_found + unclear_found
+    ]
+
+    result = VerificationResult(
+        exact_matches=sum(m.exact for m in matches),
+        tolerant_matches=sum(not m.exact for m in matches),
+    )
 
     for n, (ex, m) in enumerate(confirmed_found, start=1):
         result.confirmed.append(Item(

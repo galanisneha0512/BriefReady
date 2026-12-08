@@ -197,43 +197,81 @@ def test_list_briefs_empty(session_id):
         "session_id": session_id,
     })
 def test_update_brief(sample_analysis, session_id):
+    from ai.schemas import Item
+
     collection = MagicMock()
     brief_id = ObjectId()
 
     previous_field = BriefField(
-    label="Budget",
-    category="budget",
-    value="To be confirmed",
-    status="missing",
+        label="Budget",
+        category="budget",
+        value="To be confirmed",
+        status="missing",
+        item_id="m1",
     )
 
     new_field = BriefField(
-    label="Budget",
-    category="budget",
-    value="$500",
-    status="missing",
-    edited=True,
+        label="Budget",
+        category="budget",
+        value="$500",
+        status="missing",
+        item_id="m1",
+        edited=True,
     )
 
     update = BriefUpdate(
         editable_brief={"budget": new_field}
     )
 
-    document = sample_analysis.model_dump(mode="json")
-    document["_id"] = brief_id
-    document["session_id"] = session_id
-    document["created_at"] = datetime.now(timezone.utc)
+    original = sample_analysis.model_dump(mode="json")
+
+    original["_id"] = brief_id
+    original["session_id"] = session_id
+    original["created_at"] = datetime.now(timezone.utc)
+
+    original["missing_items"] = [
+        Item(
+            id="m1",
+            category="budget",
+            label="Budget",
+            status="missing",
+        ).model_dump(mode="json")
+    ]
+
+    original["readiness"] = {
+        "score": 0,
+        "risk_level": "high",
+        "open_decisions": 1,
+    }
+
+    original["editable_brief"] = {
+        "budget": previous_field.model_dump(mode="json")
+    }
+
+    original["revisions"] = []
+
+    collection.find_one = AsyncMock(
+        return_value=original
+    )
+
+    document = dict(original)
+
     document["editable_brief"] = {
         "budget": new_field.model_dump(mode="json")
+    }
+
+    document["readiness"] = {
+        "score": 15,
+        "risk_level": "high",
+        "open_decisions": 0,
     }
 
     document["revisions"] = [
         {
             "saved_at": datetime.now(timezone.utc),
-            "editable_brief": {
-                "budget": previous_field.model_dump(mode="json")
-            },
+            "editable_brief": original["editable_brief"],
             "checklist": [],
+            "readiness": original["readiness"],
         }
     ]
 
@@ -251,7 +289,15 @@ def test_update_brief(sample_analysis, session_id):
 
     assert isinstance(result, Brief)
     assert result.editable_brief["budget"].value == "$500"
+
+    assert result.readiness.score == 15
+    assert result.readiness.open_decisions == 0
+    assert result.readiness.risk_level == "high"
+
     assert len(result.revisions) == 1
+    assert result.revisions[0].readiness is not None
+    assert result.revisions[0].readiness.score == 0
+    assert result.revisions[0].readiness.open_decisions == 1
 
     assert (
         result.revisions[0].editable_brief["budget"].value
@@ -259,24 +305,32 @@ def test_update_brief(sample_analysis, session_id):
     )
 
     assert result.raw_text == sample_analysis.raw_text
-    assert result.readiness == sample_analysis.readiness
+
+    # Original audit evidence must remain unchanged.
+    assert len(result.missing_items) == 1
+    assert result.missing_items[0].id == "m1"
+    assert result.missing_items[0].verified is False
+    assert result.missing_items[0].exact_quote is None
+    assert result.confirmed_items == []
+
+    expected_query = {
+        "_id": brief_id,
+        "session_id": session_id,
+    }
+
+    collection.find_one.assert_awaited_once_with(
+        expected_query
+    )
 
     collection.find_one_and_update.assert_awaited_once()
 
     args = collection.find_one_and_update.call_args.args
     kwargs = collection.find_one_and_update.call_args.kwargs
 
-    query = args[0]
-    pipeline = args[1]
-
-    assert query == {
-        "_id": brief_id,
-        "session_id": session_id,
-    }
-
+    assert args[0] == expected_query
     assert kwargs["return_document"] == ReturnDocument.AFTER
 
-    changes = pipeline[0]["$set"]
+    changes = args[1][0]["$set"]
 
     assert changes["revisions"] == {
         "$concatArrays": [
@@ -286,19 +340,32 @@ def test_update_brief(sample_analysis, session_id):
                     "saved_at": "$$NOW",
                     "editable_brief": "$editable_brief",
                     "checklist": "$checklist",
+                    "readiness": "$readiness",
                 }
-            ],
+            ]
         ]
     }
 
     assert changes["editable_brief"] == {
-    "$literal": update.model_dump(
-        mode="json",
-        exclude_none=True,
-    )["editable_brief"]
-}
+        "$literal": update.model_dump(
+            mode="json",
+            exclude_none=True,
+        )["editable_brief"]
+    }
 
-    assert set(changes) == {"revisions", "editable_brief"}
+    assert changes["readiness"] == {
+        "$literal": {
+            "score": 15,
+            "risk_level": "high",
+            "open_decisions": 0,
+        }
+    }
+
+    assert set(changes) == {
+        "revisions",
+        "editable_brief",
+        "readiness",
+    }
 
 
 def test_update_brief_not_accessible(session_id):

@@ -57,7 +57,7 @@ export function getAllAuditItems(brief) {
  * Always operates on the normalised raw_text returned by the API so indices align.
  */
 export function buildHighlightSegments(rawText, items, filterStatus = 'all') {
-  const text = rawText || '';
+  const text = Array.from(rawText || '');
   const valid = (items || [])
     .filter((item) => {
       if (!item || !item.verified) return false;
@@ -81,14 +81,14 @@ export function buildHighlightSegments(rawText, items, filterStatus = 'all') {
       continue;
     }
     if (item.start > cursor) {
-      segments.push({ text: text.slice(cursor, item.start), item: null });
+      segments.push({ text: text.slice(cursor, item.start).join(''), item: null });
     }
-    segments.push({ text: text.slice(item.start, item.end), item });
+    segments.push({ text: text.slice(item.start, item.end).join(''), item });
     cursor = item.end;
   }
 
   if (cursor < text.length) {
-    segments.push({ text: text.slice(cursor), item: null });
+    segments.push({ text: text.slice(cursor).join(''), item: null });
   }
 
   return segments;
@@ -97,16 +97,39 @@ export function buildHighlightSegments(rawText, items, filterStatus = 'all') {
 function getResolvedEditTracking(brief) {
   const resolvedItemIds = new Set();
   const extraResolvedByCategory = {};
-  const fields = Object.values(brief?.editable_brief || {});
 
-  for (const field of fields) {
-    if (field?.edited && field.value && field.value !== 'To be confirmed') {
-      if (field.item_id) {
-        resolvedItemIds.add(field.item_id);
-      } else if (field.category) {
-        extraResolvedByCategory[field.category] =
-          (extraResolvedByCategory[field.category] || 0) + 1;
-      }
+  const unresolvedValues = new Set([
+    '', 'to be confirmed', 'tbc', 'tbd',
+    'unknown', 'not sure', 'not decided',
+    'pending', 'to be decided', 'yet to be decided',
+    'yet to be confirmed', 'unsure', '-', '?',
+  ]);
+
+  const openItems = new Map(
+    [
+      ...(brief?.unclear_items || []),
+      ...(brief?.missing_items || []),
+    ].map((item) => [item.id, item])
+  );
+
+  for (const field of Object.values(brief?.editable_brief || {})) {
+    const value = String(field?.value ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .replace(/[.!?]+$/, '')
+      .trim();
+
+    if (!field?.edited || unresolvedValues.has(value)) continue;
+
+    const item = openItems.get(field.item_id);
+
+    if (
+      item &&
+      item.category === field.category &&
+      item.status === field.status
+    ) {
+      resolvedItemIds.add(item.id);
     }
   }
 
@@ -163,6 +186,22 @@ export function computePillarBreakdown(brief) {
  */
 export function computeLiveReadiness(brief) {
   const base = brief?.readiness || { score: 0, risk_level: 'high', open_decisions: 0 };
+  const isDemo =
+    brief?.is_demo ||
+    brief?.id === 'demo' ||
+    String(brief?.id || '').startsWith('demo-');
+
+  if (!isDemo) {
+    const initialScore =
+      brief?.revisions?.[0]?.readiness?.score ?? base.score;
+
+    return {
+      ...base,
+      baseScore: initialScore,
+      delta: base.score - initialScore,
+    };
+  }
+
   const { resolvedItemIds, extraResolvedByCategory } = getResolvedEditTracking(brief);
   const hasEdits =
     resolvedItemIds.size > 0 || Object.keys(extraResolvedByCategory).length > 0;

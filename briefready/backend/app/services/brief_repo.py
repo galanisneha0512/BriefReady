@@ -7,6 +7,10 @@ from bson import ObjectId
 
 from ai.schemas import AnalysisResult, Brief
 from backend.app.db import get_briefs_collection
+from backend.app.services.readiness_service import (
+    recalculate_readiness,
+    preserve_field_metadata,
+)
 
 
 def _document_to_brief(document: dict) -> Brief:
@@ -106,10 +110,33 @@ async def update_brief(
     if not changes:
         return await get_brief(brief_id, session_id)
 
+    # Recalculate readiness only when editable fields change.
+    if update.editable_brief is not None:
+        current = await get_brief(brief_id, session_id)
+
+        if current is None:
+            return None
+
+        safe_fields = preserve_field_metadata(
+            current,
+            update.editable_brief,
+        )
+
+        changes["editable_brief"] = {
+            key: field.model_dump(mode="json")
+            for key, field in safe_fields.items()
+        }
+
+        changes["readiness"] = recalculate_readiness(
+            current,
+            safe_fields,
+        ).model_dump(mode="json")
+
     revision = {
         "saved_at": "$$NOW",
         "editable_brief": "$editable_brief",
         "checklist": "$checklist",
+        "readiness": "$readiness",
     }
 
     update_pipeline = [

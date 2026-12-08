@@ -29,7 +29,13 @@ from ai.gemini_client import extract_items
 from ai.normalizer import normalize_text
 from ai.prompts import build_prompts
 from ai.questions import build_questions
-from ai.schemas import MAX_RAW_TEXT_CHARS, AnalysisResult, ExtractionResult, ProjectType
+from ai.schemas import (
+    MAX_RAW_TEXT_CHARS,
+    AnalysisResult,
+    ExtractionResult,
+    ProjectType,
+    VerificationProof,
+)
 from ai.scoring import compute_readiness
 from ai.verifier import fill_uncovered_decisions, verify_items
 
@@ -82,6 +88,12 @@ async def analyze_request(
         raw_text=text,                  # the NORMALISED text: all highlight offsets point into this string
         project_type=project_type,
         readiness=readiness,
+        verification_proof=VerificationProof(
+            exact_matches=verified.exact_matches,
+            tolerant_matches=verified.tolerant_matches,
+            unverified_items=len(verified.unverified),
+            normalization_changed=(raw_text != text),
+        ),
         confirmed_items=verified.confirmed,
         unclear_items=verified.unclear,
         missing_items=verified.missing,

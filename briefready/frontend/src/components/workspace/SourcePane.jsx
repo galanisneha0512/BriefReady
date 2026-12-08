@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Lock } from 'lucide-react';
+import { Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { buildHighlightSegments, computePillarBreakdown } from '../../utils/highlight';
 
 /**
  * Left-hand pinned source document pane rendering normalised raw_text with interactive
  * quote highlights (green = confirmed, amber = unclear), non-overlapping filter footer,
- * and a compact six-pillar readiness breakdown matching ai/scoring.py.
+ * six-pillar readiness breakdown, and verifier proof strip.
  * Props: brief, rawText, items, activeItemId, activeItem, onSelectQuote, quoteRefs.
  */
 export function SourcePane({
@@ -27,6 +27,12 @@ export function SourcePane({
 
   const pillars = useMemo(() => computePillarBreakdown(brief), [brief]);
   const hasSelection = activeItemId !== null;
+
+  const verifiedCount =
+    (brief?.confirmed_items || []).filter((i) => i.verified).length +
+    (brief?.unclear_items || []).filter((i) => i.verified).length;
+  const blockedCount = (brief?.unverified_items || []).length;
+  const totalProposed = verifiedCount + blockedCount;
 
   return (
     <div className="flex flex-col gap-4">
@@ -127,7 +133,7 @@ export function SourcePane({
         </div>
       </div>
 
-      {/* Selected Evidence Preview + 6-Pillar Readiness Breakdown */}
+      {/* Selected Evidence Preview + 6-Pillar Readiness Breakdown + Verifier Proof */}
       <div className="liquid-glass rounded-lg p-4 flex flex-col gap-3">
         {activeItem ? (
           <div className="pb-3 border-b border-light-outline dark:border-dark-outline">
@@ -192,6 +198,31 @@ export function SourcePane({
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Anti-Hallucination Substring Verifier Proof Strip */}
+        <div
+          className={`pt-3 border-t border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-2 text-label-sm ${
+            blockedCount > 0
+              ? 'text-unverified'
+              : 'text-confirmed dark:text-confirmed-highlight'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            {blockedCount > 0 ? (
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {totalProposed > 0
+                ? `${verifiedCount}/${totalProposed} AI quotes verified verbatim`
+                : '0 claims fabricated'}
+            </span>
+          </span>
+          <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+            {blockedCount} blocked
+          </span>
         </div>
       </div>
     </div>

@@ -357,3 +357,20 @@ html.dark .skeleton-shimmer {
     top: 50%;
   }
 }
+
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #14171f !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}

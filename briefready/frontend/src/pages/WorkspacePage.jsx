@@ -6,6 +6,7 @@ import { EditableBrief } from '../components/brief/EditableBrief';
 import { ErrorMessage } from '../components/common/ErrorMessage';
 import { WorkspaceSkeleton } from '../components/common/Spinner';
 import { ExportBar } from '../components/export/ExportBar';
+import { PrintableBrief } from '../components/export/PrintableBrief';
 import { QuestionList } from '../components/questions/QuestionList';
 import { AuditPanel } from '../components/workspace/AuditPanel';
 import { BriefEvolution } from '../components/workspace/BriefEvolution';
@@ -13,7 +14,12 @@ import { ReadinessBadge } from '../components/workspace/ReadinessBadge';
 import { SplitPane } from '../components/workspace/SplitPane';
 import { useAnalysis } from '../hooks/useAnalysis';
 import { buildEvolutionEvents, formatTimestamp } from '../utils/exportBrief';
-import { PROJECT_TYPE_LABELS, getAllAuditItems, getBriefTitle } from '../utils/highlight';
+import {
+  PROJECT_TYPE_LABELS,
+  computeLiveReadiness,
+  getAllAuditItems,
+  getBriefTitle,
+} from '../utils/highlight';
 
 function pickInitialItemId(data) {
   const defaultUnclear = data?.unclear_items?.find((i) => i.verified);
@@ -91,6 +97,7 @@ export function WorkspacePage({ onNotify }) {
     () => allItems.find((i) => i.id === activeItemId) || null,
     [allItems, activeItemId]
   );
+  const liveReadiness = useMemo(() => computeLiveReadiness(brief), [brief]);
 
   const selectAuditItem = useCallback((item, alsoScrollCard = false) => {
     if (!item) return;
@@ -160,7 +167,7 @@ export function WorkspacePage({ onNotify }) {
       };
       const updated = await patchBrief(brief.id, { editable_brief: nextEditable }, brief);
       setBrief(updated);
-      onNotify?.('Brief saved \u00b7 revision recorded');
+      onNotify?.('Brief saved \u00b7 readiness updated');
     } catch (err) {
       onNotify?.(err?.message || 'Could not save edit');
     } finally {
@@ -251,7 +258,7 @@ export function WorkspacePage({ onNotify }) {
 
   return (
     <>
-      <main className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-32 md:pb-12">
+      <main className="no-print relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-32 md:pb-12">
         {loading ? (
           <WorkspaceSkeleton />
         ) : error ? (
@@ -266,34 +273,40 @@ export function WorkspacePage({ onNotify }) {
         ) : brief ? (
           <>
             {/* Top Workspace Glass Capsule */}
-            <section className="relative z-30 liquid-glass rounded-xl p-4 sm:p-6 mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex flex-col gap-1 min-w-0">
-                <nav
-                  aria-label="Breadcrumb"
-                  className="flex flex-wrap items-center gap-1.5 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"
-                >
-                  <Link to="/history" className="hover:text-light-on-surface dark:hover:text-dark-on-surface">
-                    History
-                  </Link>
-                  <span>/</span>
-                  <span className="px-2 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-label-sm">
-                    {projectLabel}
-                  </span>
-                  {brief.is_demo && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
-                      <Sparkles className="w-3 h-3" aria-hidden="true" />
-                      Demo preview
+            <section className="relative z-30 liquid-glass rounded-xl p-4 sm:p-6 mb-6 flex flex-col gap-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                  <nav
+                    aria-label="Breadcrumb"
+                    className="flex flex-wrap items-center gap-1.5 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                  >
+                    <Link to="/history" className="hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      History
+                    </Link>
+                    <span>/</span>
+                    <span className="px-2 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-label-sm">
+                      {projectLabel}
                     </span>
-                  )}
-                </nav>
+                    {brief.is_demo && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
+                        <Sparkles className="w-3 h-3" aria-hidden="true" />
+                        Demo preview
+                      </span>
+                    )}
+                  </nav>
 
-                <h1 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface dark:text-dark-on-surface truncate">
-                  {title}
-                </h1>
+                  <h1 className="font-headline text-headline-md sm:text-headline-lg text-light-on-surface dark:text-dark-on-surface break-words">
+                    {title}
+                  </h1>
+                </div>
+
+                <ReadinessBadge readiness={liveReadiness} />
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <ReadinessBadge readiness={brief.readiness} />
+              <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  Click any highlighted quote or audit item to inspect verbatim offsets.
+                </p>
                 <ExportBar
                   brief={brief}
                   onOpenRevisions={() => setRevisionsOpen(true)}
@@ -370,10 +383,13 @@ export function WorkspacePage({ onNotify }) {
         ) : null}
       </main>
 
+      {/* Print / Save-as-PDF layout (only visible when printing) */}
+      <PrintableBrief brief={brief} liveReadiness={liveReadiness} />
+
       {/* Revisions Slide-Over Glass Drawer */}
       {revisionsOpen && brief && (
         <div
-          className="fixed inset-0 z-[100] bg-light-on-background/40 backdrop-blur-sm flex justify-end"
+          className="no-print fixed inset-0 z-[100] bg-light-on-background/40 backdrop-blur-sm flex justify-end"
           onClick={() => setRevisionsOpen(false)}
           role="dialog"
           aria-modal="true"

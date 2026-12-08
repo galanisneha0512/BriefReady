@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Copy, Download, History, Share2 } from 'lucide-react';
+import { ChevronDown, Copy, Download, History, Printer, Share2 } from 'lucide-react';
 import { buildBriefMarkdown, downloadBriefMarkdown } from '../../utils/exportBrief';
 import {
   buildClientFollowUpMessage,
@@ -9,7 +9,8 @@ import {
 } from '../../utils/shareLinks';
 
 /**
- * Glass workspace toolbar capsule: Copy brief, Download Markdown, Share dropdown, Revisions trigger.
+ * Glass workspace toolbar capsule: Copy brief, Export .md, Save PDF, Share dropdown, Revisions trigger.
+ * Responsive across desktop (single pill strip) and mobile (wrapped rounded-2xl action bar).
  * Props: brief (Brief), onOpenRevisions (() => void), onNotify ((msg: string) => void).
  */
 export function ExportBar({ brief, onOpenRevisions, onNotify }) {
@@ -37,20 +38,20 @@ export function ExportBar({ brief, onOpenRevisions, onNotify }) {
   const revisionCount = brief?.revisions?.length || 0;
 
   return (
-    <div className="liquid-glass rounded-full p-1 flex flex-wrap items-center gap-1 relative z-40">
+    <div className="liquid-glass rounded-2xl sm:rounded-full p-1.5 sm:p-1 flex flex-wrap items-center justify-start sm:justify-end gap-1 relative z-40 w-full lg:w-auto">
       <button
         type="button"
         onClick={async () => {
           await copyToClipboard(buildBriefMarkdown(brief));
           onNotify?.('Copied brief as Markdown');
         }}
-        className="px-3 py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 min-h-[40px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+        className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
       >
-        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+        <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         Copy brief
       </button>
 
-      <div className="w-px h-5 bg-light-outline dark:bg-dark-outline" />
+      <div className="hidden sm:block w-px h-5 bg-light-outline dark:bg-dark-outline" />
 
       <button
         type="button"
@@ -58,22 +59,34 @@ export function ExportBar({ brief, onOpenRevisions, onNotify }) {
           downloadBriefMarkdown(brief);
           onNotify?.('Downloaded .md brief');
         }}
-        className="px-3 py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 min-h-[40px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+        className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
       >
-        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+        <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         Export .md
       </button>
 
-      <div className="w-px h-5 bg-light-outline dark:bg-dark-outline" />
+      <div className="hidden sm:block w-px h-5 bg-light-outline dark:bg-dark-outline" />
+
+      <button
+        type="button"
+        onClick={() => window.print()}
+        className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+        title="Print or Save as PDF"
+      >
+        <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        Save PDF
+      </button>
+
+      <div className="hidden sm:block w-px h-5 bg-light-outline dark:bg-dark-outline" />
 
       <div className="relative" ref={shareRef}>
         <button
           type="button"
           aria-expanded={shareOpen}
           onClick={() => setShareOpen((prev) => !prev)}
-          className="px-3 py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 min-h-[40px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+          className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
         >
-          <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+          <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>Share</span>
           <ChevronDown
             className={`w-3.5 h-3.5 transition-transform duration-micro ${
@@ -84,7 +97,7 @@ export function ExportBar({ brief, onOpenRevisions, onNotify }) {
         </button>
 
         {shareOpen && (
-          <div className="absolute right-0 mt-2 w-52 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-1 z-50 flex flex-col gap-1 fade-slide-up">
+          <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-52 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-1 z-50 flex flex-col gap-1 fade-slide-up">
             <a
               href={buildWhatsAppUrl(followUpText)}
               target="_blank"
@@ -122,14 +135,14 @@ export function ExportBar({ brief, onOpenRevisions, onNotify }) {
         )}
       </div>
 
-      <div className="w-px h-5 bg-light-outline dark:bg-dark-outline" />
+      <div className="hidden sm:block w-px h-5 bg-light-outline dark:bg-dark-outline" />
 
       <button
         type="button"
         onClick={onOpenRevisions}
-        className="px-3 py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 min-h-[40px] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+        className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
       >
-        <History className="w-3.5 h-3.5" aria-hidden="true" />
+        <History className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         Revisions ({revisionCount})
       </button>
     </div>

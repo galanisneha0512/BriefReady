@@ -15,7 +15,7 @@ async def connect_db():
 
     client = AsyncIOMotorClient(
         settings.mongodb_uri,
-        serverSelectionTimeoutMS=5000,
+        serverSelectionTimeoutMS=30000,
         tz_aware=True,
     )
 

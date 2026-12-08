@@ -31,7 +31,7 @@ export function Navbar({
 
   return (
     <>
-      <header className="sticky top-3 md:top-4 z-40 px-4 sm:px-6 lg:px-8 pt-3 md:pt-4">
+      <header className="no-print sticky top-3 md:top-4 z-40 px-4 sm:px-6 lg:px-8 pt-3 md:pt-4">
         <nav
           aria-label="Primary navigation"
           className="liquid-glass max-w-[1200px] mx-auto h-16 px-4 md:px-6 rounded-full flex items-center justify-between gap-3 transition-all duration-standard"
@@ -177,7 +177,7 @@ export function Navbar({
       </header>
 
       {/* Mobile Bottom Tab Island */}
-      <nav aria-label="Mobile navigation" className="md:hidden fixed bottom-3 left-4 right-4 z-40">
+      <nav aria-label="Mobile navigation" className="no-print md:hidden fixed bottom-3 left-4 right-4 z-40">
         <div className="liquid-glass rounded-full p-1 flex items-center justify-around">
           <Link
             to="/"

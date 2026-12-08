@@ -96,7 +96,7 @@ export function SplitPane({
                   setMobileTab(tabKey);
                   if (tabKey !== 'message') onTabChange(tabKey);
                 }}
-                className={`flex-1 px-3 py-2 rounded-full text-label-sm whitespace-nowrap cursor-pointer transition-colors ${
+                className={`shrink-0 sm:flex-1 px-3 py-2 rounded-full text-label-sm whitespace-nowrap cursor-pointer transition-colors ${
                   active
                     ? 'liquid-glass text-light-on-surface dark:text-dark-on-surface font-semibold'
                     : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'

@@ -5,7 +5,7 @@ import { Button } from '../common/Button';
 import { ProjectTypeSelect } from './ProjectTypeSelect';
 
 const MAX_CHARS = 5000;
-const QUICK_SAMPLE_KEYS = ['sweet-crumbs', 'brew-bros', 'contradiction-app'];
+const QUICK_SAMPLE_KEYS = ['sweet-crumbs', 'brew-bros', 'contradiction-app', 'prompt-injection'];
 
 /**
  * Glass composer for pasting a client WhatsApp/email/Slack message, choosing project type,
@@ -134,7 +134,7 @@ export function RequestInput({
           </Button>
 
           {sampleOpen && (
-            <div className="absolute right-0 mt-2 w-80 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-2 z-40 flex flex-col gap-1 fade-slide-up">
+            <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-2 z-40 flex flex-col gap-1 fade-slide-up">
               {SAMPLE_MESSAGES.map((sample) => (
                 <button
                   key={sample.key}

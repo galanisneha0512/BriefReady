@@ -1,5 +1,6 @@
 /**
- * Quote highlighting and rubric pillar metadata aligned with ai/schemas.py and ai/rubric.py.
+ * Quote highlighting, rubric pillar metadata, and deterministic readiness scoring
+ * aligned with ai/schemas.py, ai/rubric.py, and ai/scoring.py.
  */
 
 export const CATEGORY_ORDER = [
@@ -26,6 +27,17 @@ export const PROJECT_TYPE_LABELS = {
   design: 'Design',
   general: 'General',
 };
+
+export const CATEGORY_WEIGHTS = {
+  identity: 5,
+  deliverables: 20,
+  functional_scope: 25,
+  timeline: 20,
+  budget: 15,
+  assets_hosting: 15,
+};
+
+const UNCLEAR_CREDIT = 0.25;
 
 /**
  * Flatten confirmed, unclear, missing, and unverified arrays into a single display list.
@@ -82,30 +94,57 @@ export function buildHighlightSegments(rawText, items, filterStatus = 'all') {
   return segments;
 }
 
-export const CATEGORY_WEIGHTS = {
-  identity: 5,
-  deliverables: 20,
-  functional_scope: 25,
-  timeline: 20,
-  budget: 15,
-  assets_hosting: 15,
-};
+function getResolvedEditTracking(brief) {
+  const resolvedItemIds = new Set();
+  const extraResolvedByCategory = {};
+  const fields = Object.values(brief?.editable_brief || {});
+
+  for (const field of fields) {
+    if (field?.edited && field.value && field.value !== 'To be confirmed') {
+      if (field.item_id) {
+        resolvedItemIds.add(field.item_id);
+      } else if (field.category) {
+        extraResolvedByCategory[field.category] =
+          (extraResolvedByCategory[field.category] || 0) + 1;
+      }
+    }
+  }
+
+  return { resolvedItemIds, extraResolvedByCategory };
+}
 
 /**
- * Compute per-pillar readiness percentages matching ai/scoring.py:
- * area_credit = (confirmed + 0.25 * unclear) / (confirmed + unclear + missing)
+ * Compute per-pillar readiness percentages matching ai/scoring.py,
+ * reflecting human-resolved edits in real time.
  */
 export function computePillarBreakdown(brief) {
   const confirmed = brief?.confirmed_items || [];
   const unclear = brief?.unclear_items || [];
   const missing = brief?.missing_items || [];
+  const { resolvedItemIds, extraResolvedByCategory } = getResolvedEditTracking(brief);
 
   return CATEGORY_ORDER.map((category) => {
-    const c = confirmed.filter((i) => i.category === category).length;
-    const u = unclear.filter((i) => i.category === category).length;
-    const m = missing.filter((i) => i.category === category).length;
+    const resolvedUnclear = unclear.filter(
+      (i) => i.category === category && resolvedItemIds.has(i.id)
+    ).length;
+    const resolvedMissing = missing.filter(
+      (i) => i.category === category && resolvedItemIds.has(i.id)
+    ).length;
+
+    const c =
+      confirmed.filter((i) => i.category === category).length +
+      resolvedUnclear +
+      resolvedMissing +
+      (extraResolvedByCategory[category] || 0);
+    const u = unclear.filter(
+      (i) => i.category === category && !resolvedItemIds.has(i.id)
+    ).length;
+    const m = missing.filter(
+      (i) => i.category === category && !resolvedItemIds.has(i.id)
+    ).length;
+
     const total = c + u + m;
-    const pct = total > 0 ? Math.round(((c + 0.25 * u) / total) * 100) : 0;
+    const pct = total > 0 ? Math.round(((c + UNCLEAR_CREDIT * u) / total) * 100) : 0;
     return {
       category,
       title: CATEGORY_TITLES[category],
@@ -116,6 +155,45 @@ export function computePillarBreakdown(brief) {
       pct,
     };
   });
+}
+
+/**
+ * Recompute live readiness score & risk level when the user resolves "To be confirmed" fields,
+ * using the exact formula from ai/scoring.py. Falls back to backend brief.readiness if unedited.
+ */
+export function computeLiveReadiness(brief) {
+  const base = brief?.readiness || { score: 0, risk_level: 'high', open_decisions: 0 };
+  const { resolvedItemIds, extraResolvedByCategory } = getResolvedEditTracking(brief);
+  const hasEdits =
+    resolvedItemIds.size > 0 || Object.keys(extraResolvedByCategory).length > 0;
+
+  if (!hasEdits) {
+    return { ...base, baseScore: base.score, delta: 0 };
+  }
+
+  const pillars = computePillarBreakdown(brief);
+  const totalWeight = pillars.reduce((sum, p) => sum + p.weight, 0);
+  let earned = 0;
+  let openDecisions = 0;
+
+  for (const p of pillars) {
+    const decisions = p.confirmed + p.unclear + p.missing;
+    if (decisions > 0) {
+      earned += (p.weight * (p.confirmed + UNCLEAR_CREDIT * p.unclear)) / decisions;
+    }
+    openDecisions += p.unclear + p.missing;
+  }
+
+  const score = totalWeight > 0 ? Math.round((earned / totalWeight) * 100) : base.score;
+  const risk_level = score < 50 ? 'high' : score < 75 ? 'medium' : 'low';
+
+  return {
+    score,
+    risk_level,
+    open_decisions: openDecisions,
+    baseScore: base.score,
+    delta: score - base.score,
+  };
 }
 
 /**

@@ -1,5 +1,5 @@
-import { Link, useLocation } from 'react-router-dom';
-import { Clock, HelpCircle, Moon, Plus, PanelTop, Sun } from 'lucide-react';
+import { Link, useLocation } from "react-router-dom";
+import { Clock, HelpCircle, Moon, Plus, PanelTop, Sun } from "lucide-react";
 
 /**
  * Floating Liquid Glass navigation bar + mobile bottom island + dynamic status/undo pill.
@@ -17,16 +17,16 @@ export function Navbar({
   onOpenShortcuts,
 }) {
   const { pathname } = useLocation();
-  const isHome = pathname === '/';
-  const isHistory = pathname === '/history';
-  const isHowItWorks = pathname === '/how-it-works';
-  const isWorkspace = pathname.startsWith('/workspace');
+  const isHome = pathname === "/";
+  const isHistory = pathname === "/history";
+  const isHowItWorks = pathname === "/how-it-works";
+  const isWorkspace = pathname.startsWith("/workspace");
 
   const navLinkClass = (active) =>
     `px-4 py-2 rounded-full text-label-lg whitespace-nowrap shrink-0 transition-all duration-micro ${
       active
-        ? 'liquid-glass text-light-on-surface dark:text-dark-on-surface'
-        : 'text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface'
+        ? "liquid-glass text-light-on-surface dark:text-dark-on-surface"
+        : "text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface"
     }`;
 
   return (
@@ -63,26 +63,30 @@ export function Navbar({
           </Link>
 
           <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-light-surface-muted/60 dark:bg-dark-surface-muted/60">
-            <Link to="/" aria-current={isHome ? 'page' : undefined} className={navLinkClass(isHome)}>
+            <Link
+              to="/"
+              aria-current={isHome ? "page" : undefined}
+              className={navLinkClass(isHome)}
+            >
               New brief
             </Link>
             <Link
               to="/workspace/demo"
-              aria-current={isWorkspace ? 'page' : undefined}
+              aria-current={isWorkspace ? "page" : undefined}
               className={navLinkClass(isWorkspace)}
             >
               Workspace
             </Link>
             <Link
               to="/history"
-              aria-current={isHistory ? 'page' : undefined}
+              aria-current={isHistory ? "page" : undefined}
               className={navLinkClass(isHistory)}
             >
               History
             </Link>
             <Link
               to="/how-it-works"
-              aria-current={isHowItWorks ? 'page' : undefined}
+              aria-current={isHowItWorks ? "page" : undefined}
               className={navLinkClass(isHowItWorks)}
             >
               How it works
@@ -95,19 +99,23 @@ export function Navbar({
               title="Briefs belong privately to your browser guest session"
             >
               <span className="w-2 h-2 rounded-full bg-confirmed-text" />
-              <span className="text-label-sm whitespace-nowrap">Guest session</span>
+              <span className="text-label-sm whitespace-nowrap">
+                Guest session
+              </span>
             </div>
 
             <button
               type="button"
               onClick={onToggleReduceGlass}
-              title={reduceGlass ? 'Enable Liquid Glass' : 'Reduce transparency'}
+              title={
+                reduceGlass ? "Enable Liquid Glass" : "Reduce transparency"
+              }
               aria-label="Toggle reduce transparency"
               aria-pressed={reduceGlass}
               className={`hidden sm:inline-flex liquid-glass w-10 h-10 rounded-full items-center justify-center hover:scale-105 active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary cursor-pointer ${
                 reduceGlass
-                  ? 'text-light-primary dark:text-dark-primary ring-2 ring-light-primary/40 dark:ring-dark-primary/40'
-                  : 'text-light-on-surface dark:text-dark-on-surface'
+                  ? "text-light-primary dark:text-dark-primary ring-2 ring-light-primary/40 dark:ring-dark-primary/40"
+                  : "text-light-on-surface dark:text-dark-on-surface"
               }`}
             >
               <PanelTop className="w-4 h-4" aria-hidden="true" />
@@ -116,11 +124,19 @@ export function Navbar({
             <button
               type="button"
               onClick={onToggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={
+                theme === "dark"
+                  ? "Switch to light mode"
+                  : "Switch to dark mode"
+              }
+              title={
+                theme === "dark"
+                  ? "Switch to light mode"
+                  : "Switch to dark mode"
+              }
               className="liquid-glass w-10 h-10 rounded-full inline-flex items-center justify-center text-light-on-surface dark:text-dark-on-surface hover:scale-105 active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary cursor-pointer"
             >
-              {theme === 'dark' ? (
+              {theme === "dark" ? (
                 <Moon className="w-4 h-4" aria-hidden="true" />
               ) : (
                 <Sun className="w-4 h-4" aria-hidden="true" />
@@ -177,15 +193,18 @@ export function Navbar({
       </header>
 
       {/* Mobile Bottom Tab Island */}
-      <nav aria-label="Mobile navigation" className="no-print md:hidden fixed bottom-3 left-4 right-4 z-40">
+      <nav
+        aria-label="Mobile navigation"
+        className="no-print md:hidden fixed bottom-3 left-4 right-4 z-40"
+      >
         <div className="liquid-glass solid-navigation rounded-full p-1 flex items-center justify-around">
           <Link
             to="/"
-            aria-current={isHome ? 'page' : undefined}
+            aria-current={isHome ? "page" : undefined}
             className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-1 ${
               isHome
-                ? 'liquid-glass text-light-primary dark:text-dark-primary'
-                : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
+                ? "liquid-glass text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
             }`}
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
@@ -193,11 +212,11 @@ export function Navbar({
           </Link>
           <Link
             to="/workspace/demo"
-            aria-current={isWorkspace ? 'page' : undefined}
+            aria-current={isWorkspace ? "page" : undefined}
             className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-1 ${
               isWorkspace
-                ? 'liquid-glass text-light-primary dark:text-dark-primary'
-                : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
+                ? "liquid-glass text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
             }`}
           >
             <PanelTop className="w-4 h-4" aria-hidden="true" />
@@ -205,11 +224,11 @@ export function Navbar({
           </Link>
           <Link
             to="/history"
-            aria-current={isHistory ? 'page' : undefined}
+            aria-current={isHistory ? "page" : undefined}
             className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-1 ${
               isHistory
-                ? 'liquid-glass text-light-primary dark:text-dark-primary'
-                : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
+                ? "liquid-glass text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
             }`}
           >
             <Clock className="w-4 h-4" aria-hidden="true" />
@@ -217,11 +236,11 @@ export function Navbar({
           </Link>
           <Link
             to="/how-it-works"
-            aria-current={isHowItWorks ? 'page' : undefined}
+            aria-current={isHowItWorks ? "page" : undefined}
             className={`flex-1 py-1.5 rounded-full flex flex-col items-center gap-1 ${
               isHowItWorks
-                ? 'liquid-glass text-light-primary dark:text-dark-primary'
-                : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
+                ? "liquid-glass text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
             }`}
           >
             <HelpCircle className="w-4 h-4" aria-hidden="true" />

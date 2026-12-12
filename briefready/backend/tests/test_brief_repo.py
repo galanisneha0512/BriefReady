@@ -255,6 +255,7 @@ def test_update_brief(sample_analysis, session_id):
     )
 
     document = dict(original)
+    document["version"] = 2
 
     document["editable_brief"] = {
         "budget": new_field.model_dump(mode="json")
@@ -272,6 +273,7 @@ def test_update_brief(sample_analysis, session_id):
             "editable_brief": original["editable_brief"],
             "checklist": [],
             "readiness": original["readiness"],
+            "version": 1,
         }
     ]
 
@@ -288,6 +290,8 @@ def test_update_brief(sample_analysis, session_id):
         )
 
     assert isinstance(result, Brief)
+    assert result.version == 2
+    assert result.revisions[0].version == 1
     assert result.editable_brief["budget"].value == "$500"
 
     assert result.readiness.score == 15
@@ -327,7 +331,13 @@ def test_update_brief(sample_analysis, session_id):
     args = collection.find_one_and_update.call_args.args
     kwargs = collection.find_one_and_update.call_args.kwargs
 
-    assert args[0] == expected_query
+    assert args[0] == {
+        **expected_query,
+        "$or": [
+            {"version": 1},
+            {"version": {"$exists": False}},
+        ],
+    }
     assert kwargs["return_document"] == ReturnDocument.AFTER
 
     changes = args[1][0]["$set"]
@@ -341,6 +351,7 @@ def test_update_brief(sample_analysis, session_id):
                     "editable_brief": "$editable_brief",
                     "checklist": "$checklist",
                     "readiness": "$readiness",
+                    "version": {"$ifNull": ["$version", 1]},
                 }
             ]
         ]
@@ -361,7 +372,15 @@ def test_update_brief(sample_analysis, session_id):
         }
     }
 
+    assert changes["version"] == {
+        "$add": [
+            {"$ifNull": ["$version", 1]},
+            1,
+        ]
+    }
+
     assert set(changes) == {
+        "version",
         "revisions",
         "editable_brief",
         "readiness",
@@ -370,6 +389,7 @@ def test_update_brief(sample_analysis, session_id):
 
 def test_update_brief_not_accessible(session_id):
     collection = MagicMock()
+    collection.find_one = AsyncMock(return_value=None)
     collection.find_one_and_update = AsyncMock(
         return_value=None
     )
@@ -388,10 +408,12 @@ def test_update_brief_not_accessible(session_id):
 
     assert result is None
 
-    assert collection.find_one_and_update.call_args.args[0] == {
+    collection.find_one.assert_awaited_once_with({
         "_id": brief_id,
         "session_id": session_id,
-    }
+    })
+
+    collection.find_one_and_update.assert_not_awaited()
 
 
 def test_update_brief_invalid_id(session_id):

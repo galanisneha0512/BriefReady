@@ -19,8 +19,10 @@ class APIError(Exception):
         status_code: int,
         code: str,
         message: str,
+        details: dict | None = None,
     ):
         super().__init__(message)
+        self.details = details
         self.status_code = status_code
         self.code = code
         self.message = message
@@ -50,10 +52,17 @@ async def api_error_handler(
 ) -> JSONResponse:
     """Convert application exceptions into API responses."""
 
-    return error_response(
+    error = {
+        "code": exc.code,
+        "message": exc.message,
+    }
+
+    if exc.details is not None:
+        error["details"] = exc.details
+
+    return JSONResponse(
         status_code=exc.status_code,
-        code=exc.code,
-        message=exc.message,
+        content={"error": error},
     )
 
 

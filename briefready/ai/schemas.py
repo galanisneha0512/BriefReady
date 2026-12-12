@@ -530,12 +530,15 @@ class Revision(BaseModel):
     editable_brief: dict[str, BriefField]
     checklist: list[ChecklistEntry]
     readiness: Readiness | None = None
+    version: int | None = Field(default=None, ge=1)
+    analysis_snapshot: AnalysisResult | None = None
 
 
 class Brief(AnalysisResult):
     """A saved analysis = AnalysisResult + database fields."""
     id: str
     created_at: datetime
+    version: int = Field(default=1, ge=1)
     revisions: list[Revision] = Field(default_factory=list)
 
 

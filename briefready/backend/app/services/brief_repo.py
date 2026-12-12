@@ -4,6 +4,7 @@ from pymongo import ReturnDocument
 from ai.schemas import BriefUpdate
 
 from bson import ObjectId
+from backend.app.errors import APIError
 
 from ai.schemas import AnalysisResult, Brief
 from backend.app.db import get_briefs_collection
@@ -38,6 +39,7 @@ async def create_brief(
     document["session_id"] = session_id
     document["created_at"] = datetime.now(timezone.utc)
     document["revisions"] = []
+    document["version"] = 1
 
     await collection.insert_one(document)
 
@@ -84,10 +86,37 @@ async def list_briefs(session_id: str) -> list[Brief]:
     ]
 
 
+def version_query(version: int) -> dict:
+    """Match the expected version, including legacy documents."""
+
+    if version == 1:
+        return {
+            "$or": [
+                {"version": 1},
+                {"version": {"$exists": False}},
+            ]
+        }
+
+    return {"version": version}
+
+
+def version_conflict(current: Brief) -> APIError:
+    return APIError(
+        status_code=409,
+        code="VERSION_CONFLICT",
+        message="The brief has changed. Refresh before saving.",
+        details={
+            "current_version": current.version,
+            "current_brief": current.model_dump(mode="json"),
+        },
+    )
+
+
 async def update_brief(
     brief_id: str,
     session_id: str,
     update: BriefUpdate,
+    expected_version: int | None = None,
 ) -> Brief | None:
     """Update editable fields and atomically preserve the previous revision."""
 
@@ -106,17 +135,25 @@ async def update_brief(
         exclude_none=True,
     )
 
-    # An empty update should not create an unnecessary revision.
+    current = await get_brief(brief_id, session_id)
+
+    if current is None:
+        return None
+
+    if (
+        expected_version is not None
+        and expected_version != current.version
+    ):
+        raise version_conflict(current)
+
     if not changes:
-        return await get_brief(brief_id, session_id)
+        return current
+
+    # Compare-and-swap: enforce version inside MongoDB.
+    query.update(version_query(current.version))
 
     # Recalculate readiness only when editable fields change.
     if update.editable_brief is not None:
-        current = await get_brief(brief_id, session_id)
-
-        if current is None:
-            return None
-
         safe_fields = preserve_field_metadata(
             current,
             update.editable_brief,
@@ -137,11 +174,18 @@ async def update_brief(
         "editable_brief": "$editable_brief",
         "checklist": "$checklist",
         "readiness": "$readiness",
+        "version": {"$ifNull": ["$version", 1]},
     }
 
     update_pipeline = [
         {
             "$set": {
+                "version": {
+                    "$add": [
+                        {"$ifNull": ["$version", 1]},
+                        1,
+                    ]
+                },
                 "revisions": {
                     "$concatArrays": [
                         "$revisions",
@@ -163,7 +207,12 @@ async def update_brief(
     )
 
     if document is None:
-        return None
+        latest = await get_brief(brief_id, session_id)
+
+        if latest is None:
+            return None
+
+        raise version_conflict(latest)
 
     return _document_to_brief(document)
 

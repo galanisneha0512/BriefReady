@@ -225,3 +225,246 @@ Cross-cutting decisions to agree:
 4. **Message sources.** `raw_text` stays the original message (nothing breaks). Replies are stored as `messages[]`; an `Item` carries `source_id` (`null` for `raw_text`, or `MessageSource.id` for a reply) so its quote and offsets point into the right text.
 5. **Approval gate.** A merge proposal is never applied automatically. Statements that are still vague stay `unclear`, even in a reply.
 6. **Read-only share pages** never expose `session_id`, and need no `X-Session-Id`.
+
+## 7. Round 3 Backend Implementation Details
+
+### Versioning and concurrency
+
+- New briefs start at version 1.
+- Non-empty PATCH updates and approved reply merges
+  increment the version.
+- Creating or rejecting a reply proposal does not
+  increment the brief version.
+- Send `If-Match` with the current brief version.
+- The backend currently accepts requests without
+  `If-Match` for backward compatibility.
+- Stale versions return HTTP 409 VERSION_CONFLICT.
+- Version conflict details contain `current_version`
+  and `current_brief`.
+- Successful PATCH and merge approval responses
+  expose the updated version through ETag.
+
+### Idempotency
+
+Supported on:
+
+- POST /api/analyze
+- POST /api/briefs/{id}/replies
+
+Send a UUID in the Idempotency-Key header.
+
+Reuse the same key when retrying the same logical request.
+Generate a new key for a different request.
+
+Completed requests can be replayed without another AI call.
+
+Error codes:
+
+- IDEMPOTENCY_KEY_REUSED (409)
+- REQUEST_IN_PROGRESS (409)
+- REQUEST_FAILED (409)
+
+Idempotency records are scoped by session and operation.
+This is not an exactly-once guarantee across process crashes.
+
+### Client Reply Merger
+
+POST /api/briefs/{id}/replies
+
+Headers: X-Session-Id, If-Match, Idempotency-Key.
+
+Request:
+
+    {
+      "reply_text": "The client follow-up message."
+    }
+
+Returns MergeProposal fields plus:
+
+- proposal_id
+- brief_id
+- base_version
+- status
+- created_at
+
+Proposal statuses: pending, applied, rejected.
+
+POST /api/briefs/{id}/replies/{proposal_id}/apply
+
+Headers: X-Session-Id, If-Match.
+
+Request:
+
+    {
+      "approved_change_ids": ["chg_1", "chg_2"]
+    }
+
+Returns the updated Brief.
+
+An empty approval leaves the brief unchanged.
+
+POST /api/briefs/{id}/replies/{proposal_id}/reject
+
+Headers: X-Session-Id, If-Match.
+
+No request body.
+
+Returns the proposal with status rejected.
+The working brief remains unchanged.
+
+Additional errors:
+
+- PROPOSAL_ALREADY_PROCESSED (409)
+- INVALID_CHANGE_ID (422)
+
+Approval uses a MongoDB transaction to update
+the brief, revision history and proposal status.
+
+### Milestone Planner
+
+POST /api/briefs/{id}/plan
+
+Headers: X-Session-Id, If-Match.
+
+No request body.
+
+Returns ProjectPlan.
+
+Repeated requests for the same brief version
+reuse the stored plan.
+
+GET /api/briefs/{id}/plan
+
+Header: X-Session-Id.
+
+Returns the stored ProjectPlan for the current version.
+
+Returns HTTP 404 PLAN_NOT_FOUND if no plan exists
+for that version.
+
+### Conflict Detection
+
+GET /api/briefs/{id}/conflicts
+
+Header: X-Session-Id.
+
+Returns ConflictReport.
+
+Generates and stores a report when no cached report
+exists for the current brief version.
+
+Planner and conflict caches are scoped by
+session ID, brief ID and brief version.
+
+### Freeze Scope
+
+POST /api/briefs/{id}/freeze
+
+Headers: X-Session-Id, If-Match.
+
+No request body.
+
+Response:
+
+    {
+      "freeze_id": "uuid",
+      "brief_id": "brief-id",
+      "brief_version": 2,
+      "baseline_hash": "64-character SHA-256 hash",
+      "frozen_at": "UTC ISO-8601 timestamp",
+      "snapshot": {}
+    }
+
+The snapshot contains the AnalysisResult fields.
+
+Freezing creates a separate scope snapshot.
+It does not prevent future edits to the working brief.
+
+Repeated freezing of the same version returns
+the existing snapshot.
+
+The baseline hash is calculated using canonical
+JSON serialization and SHA-256.
+
+It is an integrity checksum, not a digital signature
+or evidence of legal client approval.
+
+### Create Share Link
+
+POST /api/briefs/{id}/shares
+
+Headers: X-Session-Id, If-Match.
+
+Request:
+
+    {
+      "freeze_id": "uuid",
+      "expires_in_hours": 24
+    }
+
+Response:
+
+    {
+      "token": "secure-random-token",
+      "freeze_id": "uuid",
+      "brief_id": "brief-id",
+      "brief_version": 2,
+      "expires_at": "UTC ISO-8601 timestamp",
+      "share_path": "/shared/secure-random-token"
+    }
+
+Default expiration: 168 hours (7 days).
+Allowed range: 1 to 720 hours.
+
+If-Match refers to the current working brief version.
+The selected frozen snapshot can belong to an older version.
+
+The frontend should construct the public link using
+its own origin and the returned share_path.
+
+Tokens are bearer credentials. Do not expose them
+through analytics or unnecessary application logs.
+
+Only token hashes are stored in the share collection.
+
+### Public Read-Only Access
+
+GET /api/shared/{token}
+
+No X-Session-Id header is required.
+
+Returns the same FrozenBrief response as the freeze endpoint.
+
+The response excludes the owner's session ID.
+
+Expired, revoked and unknown tokens return:
+
+HTTP 404 SHARE_UNAVAILABLE.
+
+Snapshot integrity failure returns:
+
+HTTP 409 BASELINE_INTEGRITY_ERROR.
+
+### Revoke Share Link
+
+DELETE /api/shares/{token}
+
+Header: X-Session-Id.
+
+Returns HTTP 204 No Content.
+
+Only the owning session can revoke its share token.
+
+Public access is denied after revocation.
+
+### Frontend Integration Notes
+
+- Preserve the same session UUID for private API requests.
+- Update the local brief version after successful mutations.
+- Handle HTTP 409 version conflicts by refreshing the brief.
+- Regenerate milestone plans after brief version changes.
+- Refresh conflict reports after brief version changes.
+- Public shared pages must remain read-only.
+- Keep tokens private and retain them if revocation is needed.
+- Share creation and public snapshot responses use
+  Cache-Control: no-store.

@@ -22,6 +22,8 @@ import re
 import secrets
 import unicodedata
 
+from ai.schemas import NormalizationChange, NormalizationReport
+
 # ----------------------------------------------------------------------------
 # Character tables
 # ----------------------------------------------------------------------------
@@ -53,32 +55,68 @@ _SPACES_TABS_RE = re.compile(r"[ \t]+")
 _MANY_NEWLINES_RE = re.compile(r"\n{3,}")
 
 
+def normalize_with_report(text: str) -> tuple[str, NormalizationReport]:
+    """
+    Clean the message AND report what was changed, so the UI can show
+    "4 curly quotes replaced, 2 odd spaces replaced" instead of changing the text silently.
+
+    Returns (cleaned_text, report). The cleaning itself is exactly what normalize_text() always did.
+    """
+    changes: list[NormalizationChange] = []
+
+    def note(kind: str, label: str, count: int) -> None:
+        if count > 0:
+            changes.append(NormalizationChange(kind=kind, label=label, count=count))
+
+    # NFC = compose characters in the standard way, so "e" + accent and the single character "e-acute"
+    # compare equal. (NFKC would change too much, e.g. it rewrites ligatures and superscripts.)
+    composed = unicodedata.normalize("NFC", text)
+    if composed != text:
+        note("unicode_composition", "Unicode characters recomposed", max(1, len(text) - len(composed)))
+    text = composed
+
+    # Line endings first, so the per-line cleanup below sees real "\n"s.
+    endings = text.count("\r\n")
+    text = text.replace("\r\n", "\n")
+    endings += text.count("\r")
+    text = text.replace("\r", "\n")
+    endings += len(_EXTRA_NEWLINES_RE.findall(text))
+    text = _EXTRA_NEWLINES_RE.sub("\n", text)
+    note("line_endings", "Line endings standardised", endings)
+
+    note("smart_quotes", "Curly quotes replaced with straight quotes",
+         sum(1 for ch in text if ord(ch) in _QUOTE_MAP))
+    text = text.translate(_QUOTE_MAP)
+
+    note("odd_spaces", "Non-breaking and special spaces replaced with normal spaces",
+         len(_SPACE_LIKE_RE.findall(text)))
+    text = _SPACE_LIKE_RE.sub(" ", text)
+
+    note("invisible_characters", "Invisible characters removed", len(_INVISIBLE_RE.findall(text)))
+    text = _INVISIBLE_RE.sub("", text)
+
+    note("control_characters", "Control characters removed", len(_CONTROL_RE.findall(text)))
+    text = _CONTROL_RE.sub("", text)
+
+    # Per-line: collapse runs of spaces/tabs and trim the ends. Newlines are kept
+    # because WhatsApp messages use them to separate requirements.
+    before = len(text)
+    lines = [_SPACES_TABS_RE.sub(" ", line).strip() for line in text.split("\n")]
+    text = "\n".join(lines)
+
+    # At most one empty line in a row, and no leading/trailing whitespace.
+    text = _MANY_NEWLINES_RE.sub("\n\n", text).strip()
+    note("extra_whitespace", "Extra spaces and blank lines trimmed", before - len(text))
+
+    return text, NormalizationReport(changed=bool(changes), changes=changes)
+
+
 def normalize_text(text: str) -> str:
     """
     Return the cleaned message. Safe to call twice: normalize_text(normalize_text(x)) == normalize_text(x).
     May return "" (e.g. input was only invisible characters); the pipeline treats that as InvalidInputError.
     """
-    # NFC = compose characters in the standard way, so "é" typed as e + accent
-    # and "é" typed as one character compare equal. (NFKC would change too much,
-    # e.g. it rewrites ligatures and superscripts, so we avoid it.)
-    text = unicodedata.normalize("NFC", text)
-
-    # Line endings first, so the per-line cleanup below sees real "\n"s.
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    text = _EXTRA_NEWLINES_RE.sub("\n", text)
-
-    text = text.translate(_QUOTE_MAP)
-    text = _SPACE_LIKE_RE.sub(" ", text)
-    text = _INVISIBLE_RE.sub("", text)
-    text = _CONTROL_RE.sub("", text)
-
-    # Per-line: collapse runs of spaces/tabs and trim the ends. Newlines are kept
-    # because WhatsApp messages use them to separate requirements.
-    lines = [_SPACES_TABS_RE.sub(" ", line).strip() for line in text.split("\n")]
-    text = "\n".join(lines)
-
-    # At most one empty line in a row, and no leading/trailing whitespace.
-    return _MANY_NEWLINES_RE.sub("\n\n", text).strip()
+    return normalize_with_report(text)[0]
 
 
 # ----------------------------------------------------------------------------

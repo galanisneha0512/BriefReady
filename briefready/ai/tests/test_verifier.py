@@ -9,7 +9,7 @@ Treat these as the most important tests in the AI module.
 import pytest
 
 from ai.normalizer import normalize_text
-from ai.schemas import AnalysisResult, Category, ExtractedItem, ItemStatus, ProjectType, Readiness, RiskLevel
+from ai.schemas import AnalysisResult, Category, ExtractedItem, ItemStatus, Polarity, ProjectType, Readiness, RiskLevel
 from ai.verifier import (
     MIN_QUOTE_CHARS, REASON_NO_QUOTE, REASON_QUOTE_NOT_FOUND, find_quote, verify_items,
 )
@@ -184,3 +184,52 @@ def test_quote_from_the_original_curly_paste_verifies_against_normalised_text():
     raw_text = normalize_text(pasted)
     m = find_quote(raw_text, "\u2018PureLeaf\u2019 in Mumbai")             # what Gemini might echo back
     assert m is not None and raw_text[m.start:m.end] == "'PureLeaf' in Mumbai"
+
+# ---------- Round 3: word boundaries must understand Devanagari vowel signs ---------------------
+
+MARATHI = "\u092e\u093e\u091d\u094d\u092f\u093e \u0926\u0941\u0915\u093e\u0928\u093e\u0938\u093e\u0920\u0940 \u090f\u0915 app \u0939\u0935\u0902 \u0906\u0939\u0947"   # "for my shop, I want an app"
+SHOP_STEM = "\u0926\u0941\u0915\u093e\u0928"               # dukan   (ends BEFORE the vowel sign)
+SHOP_MID = "\u0926\u0941\u0915\u093e\u0928\u093e"          # dukana  (ends before a letter)
+SHOP_FULL = "\u0926\u0941\u0915\u093e\u0928\u093e\u0938\u093e\u0920\u0940"
+
+
+def test_quote_cut_before_a_vowel_sign_is_rejected():
+    # The bug: the stem used to match because the vowel sign after it was not counted as part of the word.
+    assert find_quote(MARATHI, SHOP_STEM) is None
+
+
+def test_quote_cut_mid_word_between_letters_is_rejected():
+    assert find_quote(MARATHI, SHOP_MID) is None
+
+
+def test_whole_devanagari_word_still_matches():
+    m = find_quote(MARATHI, SHOP_FULL)
+    assert m is not None and MARATHI[m.start:m.end] == SHOP_FULL
+
+
+def test_quote_starting_mid_word_in_devanagari_is_rejected():
+    assert find_quote("\u0905" + SHOP_FULL, SHOP_FULL) is None
+
+
+def test_rejected_match_does_not_hide_a_later_valid_one():
+    # "aab" first appears inside "aaab" (rejected: starts mid-word); the valid one comes later.
+    m = find_quote("aaab aab", "aab")
+    assert m is not None and (m.start, m.end) == (5, 8)
+
+
+def test_overlapping_candidate_is_found_after_a_rejected_one():
+    m = find_quote("xaa aa", "aa")
+    assert m is not None and m.start == 4
+
+
+def test_polarity_is_carried_through_verification():
+    items = [ExtractedItem(category=Category.FUNCTIONAL_SCOPE, label="Payments", status=ItemStatus.CONFIRMED,
+                           exact_quote="no online payment", polarity=Polarity.EXCLUDED)]
+    r = verify_items("We want a site with no online payment.", items)
+    assert r.confirmed[0].polarity == Polarity.EXCLUDED
+
+
+def test_a_missing_item_is_forced_back_to_included():
+    items = [ExtractedItem(category=Category.BUDGET, label="Budget range", status=ItemStatus.MISSING,
+                           polarity=Polarity.EXCLUDED)]          # a confused model reply
+    assert verify_items("anything", items).missing[0].polarity == Polarity.INCLUDED

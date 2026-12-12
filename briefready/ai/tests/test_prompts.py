@@ -11,7 +11,7 @@ def test_the_worked_example_is_honest():
     # If the example shown to the model contained a made-up quote, we would be teaching it to hallucinate.
     r = verify_items(EXAMPLE_MESSAGE, EXAMPLE_OUTPUT.items)
     assert r.unverified == []
-    assert len(r.confirmed) == 2 and len(r.unclear) == 1 and len(r.missing) == 2
+    assert len(r.confirmed) == 3 and len(r.unclear) == 1 and len(r.missing) == 2   # 3rd confirmed = the excluded business card
 
 
 def test_the_worked_example_follows_its_own_rules():
@@ -27,7 +27,10 @@ def test_the_worked_example_follows_its_own_rules():
 def test_example_labels_exist_in_the_design_checklist():
     design_labels = {d.label for d in decisions_for(ProjectType.DESIGN)}
     for item in EXAMPLE_OUTPUT.items:
-        assert item.label in design_labels
+        # Checklist decisions must reuse the checklist label exactly. Only a CONFIRMED extra fact
+        # (here the excluded business card) may carry its own label.
+        if item.status == ItemStatus.MISSING or item.label != "Business card":
+            assert item.label in design_labels
 
 
 def test_system_prompt_states_the_non_negotiable_rules():
@@ -51,3 +54,8 @@ def test_attack_text_stays_inside_the_fence():
     start = p.user.index(MARKER_PREFIX)
     assert p.user.index(attack) > start                        # after the opening marker
     assert p.user.rstrip().endswith(">>>")                     # closing marker is the last thing
+
+def test_system_prompt_teaches_exclusions_and_the_example_shows_one():
+    assert "polarity" in SYSTEM_PROMPT and "excluded" in SYSTEM_PROMPT
+    excluded = [i for i in EXAMPLE_OUTPUT.items if i.polarity.value == "excluded"]
+    assert len(excluded) == 1 and "No need for" in excluded[0].exact_quote

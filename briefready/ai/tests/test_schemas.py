@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from ai.schemas import (
     TO_BE_CONFIRMED, AnalysisResult, AnalyzeRequest, BriefField, Category,
-    ExtractionResult, Item, ItemStatus, ProjectType, Readiness, RiskLevel,
+    ExtractionResult, Item, ItemStatus, NormalizationReport, Polarity, ProjectType, Readiness, RiskLevel,
 )
 
 RAW = "Need a logo ASAP"
@@ -111,3 +111,33 @@ def test_gemini_schema_generates():
     # Gemini receives this JSON schema; make sure it builds without error.
     schema = ExtractionResult.model_json_schema()
     assert "items" in schema["properties"]
+
+# ---------- Round 3: polarity (exclusions) and the normalisation report -------------------------
+
+def test_items_default_to_included():
+    it = Item(id="c1", category=Category.DELIVERABLES, label="Logo", status=ItemStatus.CONFIRMED,
+              exact_quote="a logo", start=0, end=6, verified=True)
+    assert it.polarity == Polarity.INCLUDED
+
+
+def test_an_excluded_item_is_valid_when_the_client_said_it():
+    it = Item(id="c1", category=Category.FUNCTIONAL_SCOPE, label="Payments", status=ItemStatus.CONFIRMED,
+              exact_quote="no online payment", start=0, end=17, verified=True, polarity=Polarity.EXCLUDED)
+    assert it.polarity == Polarity.EXCLUDED
+
+
+def test_a_missing_item_cannot_be_excluded():
+    with pytest.raises(ValidationError):
+        Item(id="m1", category=Category.BUDGET, label="Budget", status=ItemStatus.MISSING, polarity=Polarity.EXCLUDED)
+
+
+def test_gemini_layer_defaults_polarity_to_included_when_the_model_omits_it():
+    data = {"items": [{"category": "timeline", "label": "Launch", "status": "confirmed", "exact_quote": "x"}],
+            "questions": []}
+    assert ExtractionResult.model_validate(data).items[0].polarity == Polarity.INCLUDED
+
+
+def test_analysis_result_accepts_a_normalisation_report():
+    res = AnalysisResult(raw_text="hi", project_type=ProjectType.GENERAL, readiness=_readiness(),
+                         normalization=NormalizationReport(changed=False))
+    assert res.normalization.changed is False

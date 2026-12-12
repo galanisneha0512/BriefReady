@@ -26,7 +26,7 @@ from collections.abc import Awaitable, Callable
 from ai.errors import InputTooLongError, InvalidInputError
 from ai.brief_builder import build_brief
 from ai.gemini_client import extract_items
-from ai.normalizer import normalize_text
+from ai.normalizer import normalize_with_report
 from ai.prompts import build_prompts
 from ai.questions import build_questions
 from ai.schemas import (
@@ -54,7 +54,7 @@ async def analyze_request(
     extractor: Extractor = extract_items,
 ) -> AnalysisResult:
     # ---- 1. normalise + validate ------------------------------------------------------------
-    text = normalize_text(raw_text)
+    text, normalization = normalize_with_report(raw_text)
     if not text:
         raise InvalidInputError()
     if len(text) > MAX_RAW_TEXT_CHARS:
@@ -88,6 +88,7 @@ async def analyze_request(
         raw_text=text,                  # the NORMALISED text: all highlight offsets point into this string
         project_type=project_type,
         readiness=readiness,
+        normalization=normalization,
         verification_proof=VerificationProof(
             exact_matches=verified.exact_matches,
             tolerant_matches=verified.tolerant_matches,

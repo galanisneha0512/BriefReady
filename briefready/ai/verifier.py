@@ -26,11 +26,12 @@ the same string that was sent to Gemini and that the frontend will display.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from ai.normalizer import normalize_text
 from ai.rubric import decisions_for
-from ai.schemas import ExtractedItem, Item, ItemStatus, ProjectType
+from ai.schemas import ExtractedItem, Item, ItemStatus, Polarity, ProjectType
 
 # A quote shorter than this is rejected: "a" or "I" appears everywhere, so matching
 # it is meaningless evidence. Two characters still allows real short quotes like "AI" or "UI".
@@ -59,21 +60,38 @@ class QuoteMatch:
 
 
 def _is_word_char(ch: str) -> bool:
-    return ch.isalnum() or ch == "_"
+    """
+    Is `ch` part of a word? Letters, digits and "_", PLUS combining marks and joiners.
+
+    The marks matter for Hindi/Marathi: the vowel sign in "\u0926\u0941\u0915\u093e\u0928\u093e" is a combining mark
+    (Unicode category M*), which Python's isalnum() and regex \\w both call "not a letter". Without this,
+    the quote "\u0926\u0941\u0915\u093e\u0928" would be accepted inside "\u0926\u0941\u0915\u093e\u0928\u093e", i.e. cut in the middle of a word.
+    """
+    return ch.isalnum() or ch == "_" or unicodedata.category(ch).startswith("M") or ch in "\u200c\u200d"
 
 
 def _search(raw_text: str, core: str, first: str, last: str, flags: int) -> re.Match | None:
     """
-    Run the regex `core`, adding whole-word guards at the edges: if the quote begins
-    with a letter/digit, the character BEFORE the match must not be one (so "order"
-    cannot match inside "reorder"); same for the end.
+    Find `core` in raw_text as a WHOLE-WORD match: if the quote begins with a word character, the
+    character before the match must not be one (so "order" cannot match inside "reorder"); same at the end.
+
+    We check the edges in Python instead of with regex lookarounds, because \\w cannot see combining marks
+    (see _is_word_char). Matches are tried one start position at a time, so a rejected match never hides
+    a valid one that overlaps it.
     """
-    pattern = core
-    if _is_word_char(first):
-        pattern = r"(?<!\w)" + pattern
-    if _is_word_char(last):
-        pattern = pattern + r"(?!\w)"
-    return re.search(pattern, raw_text, flags)
+    pattern = re.compile(core, flags)
+    check_start, check_end = _is_word_char(first), _is_word_char(last)
+    pos = 0
+    while pos <= len(raw_text):
+        m = pattern.search(raw_text, pos)
+        if m is None:
+            return None
+        starts_mid_word = check_start and m.start() > 0 and _is_word_char(raw_text[m.start() - 1])
+        ends_mid_word = check_end and m.end() < len(raw_text) and _is_word_char(raw_text[m.end()])
+        if not starts_mid_word and not ends_mid_word:
+            return m
+        pos = m.start() + 1
+    return None
 
 
 def find_quote(raw_text: str, quote: str | None) -> QuoteMatch | None:
@@ -167,11 +185,13 @@ def verify_items(raw_text: str, extracted: list[ExtractedItem]) -> VerificationR
         result.confirmed.append(Item(
             id=f"c{n}", category=ex.category, label=_label(ex), status=ItemStatus.CONFIRMED,
             exact_quote=m.text, start=m.start, end=m.end, verified=True, reason=ex.reason,
+            polarity=ex.polarity,
         ))
     for n, (ex, m) in enumerate(unclear_found, start=1):
         result.unclear.append(Item(
             id=f"u{n}", category=ex.category, label=_label(ex), status=ItemStatus.UNCLEAR,
             exact_quote=m.text, start=m.start, end=m.end, verified=True, reason=ex.reason,
+            polarity=ex.polarity,
         ))
     for n, ex in enumerate(missing_src, start=1):
         result.missing.append(Item(
@@ -183,6 +203,7 @@ def verify_items(raw_text: str, extracted: list[ExtractedItem]) -> VerificationR
             id=f"x{n}", category=ex.category, label=_label(ex), status=ex.status,
             exact_quote=(ex.exact_quote or None), verified=False,
             reason=REASON_QUOTE_NOT_FOUND if (ex.exact_quote or "").strip() else REASON_NO_QUOTE,
+            polarity=ex.polarity,
         ))
 
     return result

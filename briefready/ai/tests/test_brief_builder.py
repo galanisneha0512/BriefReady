@@ -2,7 +2,7 @@
 
 from ai.brief_builder import CHECKLIST_CATEGORIES, build_brief
 from ai.rubric import CATEGORY_ORDER, decisions_for
-from ai.schemas import TO_BE_CONFIRMED, Category, ExtractedItem, ItemStatus, ProjectType
+from ai.schemas import TO_BE_CONFIRMED, Category, ExtractedItem, ItemStatus, Polarity, ProjectType
 from ai.verifier import fill_uncovered_decisions, verify_items
 
 TEXT = "Need a logo ASAP for my cafe 'Brew Bros'. Also a poster."
@@ -116,3 +116,15 @@ def test_empty_extraction_gives_an_all_to_be_confirmed_brief_and_empty_checklist
     _, brief, checklist = build([])
     assert all(f.value == TO_BE_CONFIRMED and f.status == M for f in brief.values())
     assert checklist == []
+
+def test_an_excluded_item_shows_in_the_brief_but_never_on_the_checklist():
+    text = "Need a logo. No need for a business card."
+    from ai.verifier import fill_uncovered_decisions, verify_items
+    items = [ex(Category.DELIVERABLES, "Type of deliverable", C, "a logo"),
+             ExtractedItem(category=Category.DELIVERABLES, label="Business card", status=C,
+                           exact_quote="No need for a business card", polarity=Polarity.EXCLUDED)]
+    r = verify_items(text, items)
+    fill_uncovered_decisions(r, ProjectType.DESIGN)
+    brief, checklist = build_brief(r, ProjectType.DESIGN)
+    assert brief["business_card"].value == "No need for a business card"      # the decision is on record
+    assert [c.text for c in checklist] == ["Type of deliverable: a logo"]      # ...but it is not something to build

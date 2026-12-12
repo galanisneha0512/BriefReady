@@ -1,41 +1,32 @@
-# API Contract (v0.1 DRAFT)
+# API Contract (v1.0, Round 3)
 
-The single agreement between **frontend ↔ backend ↔ AI module**.
-Source of truth for shapes = `ai/schemas.py` (Pydantic). If this doc and the code disagree, fix the doc in the same PR.
+The single agreement between **frontend, backend and the AI module**.
+Source of truth for shapes: `ai/schemas.py` (Pydantic). If this document and the code disagree, fix the document in the same PR.
 
-**Rule:** changing anything here needs approval from Sneha (AI), Kajol (backend) and Palak (frontend).
-
----
-
-## Conventions
-
-- Base URL: `http://localhost:8000` locally, the Render URL in production. All endpoints are under `/api`.
-- Format: JSON in, JSON out, UTF-8.
-- **Guest sessions (no login):** the frontend generates a random UUID once, stores it in the browser,
-  and sends it on every request as the header `X-Session-Id: <uuid>`. The backend only returns briefs
-  that belong to that session id. (This separates users; it is not authentication.)
-- Highlight offsets (`start`, `end`) are character positions in the **`raw_text` returned by the API**,
-  end exclusive. The frontend must render that exact string, never the original unmodified paste,
-  so offsets always line up.
+**Rule:** a change to a shape needs approval from the owner of each side that touches it (AI: Sneha, backend: Kajol, frontend: Palak / Nikita).
 
 ---
 
-## Endpoints
+## 1. Conventions
 
-| Method | Path | Purpose | Owner |
-|---|---|---|---|
-| `POST` | `/api/analyze` | Analyse a pasted request; saves and returns a brief | Kajol (calls Sneha's pipeline) |
-| `GET` | `/api/briefs` | List this session's saved briefs (newest first) | Kajol |
-| `GET` | `/api/briefs/{id}` | Fetch one saved brief | Kajol |
-| `PATCH` | `/api/briefs/{id}` | Save the user's edits (adds a revision) | Kajol |
-| `DELETE` | `/api/briefs/{id}` | Delete a brief permanently | Kajol |
-| `GET` | `/health` | Uptime check (no `/api` prefix) | Kajol |
+- Base URL: `http://localhost:8000` locally, the Render URL in production. JSON in, JSON out, UTF-8.
+- **Guest sessions, no login.** The frontend creates a random UUID once, keeps it in the browser, and sends it on every `/api` request as `X-Session-Id: <uuid>`. A missing or malformed id gets `422 INVALID_SESSION`. A brief is only visible to the session that created it (anything else is `404 NOT_FOUND`). This separates users; it is not authentication.
+- **Highlight offsets** (`start`, `end`) are character positions in `Brief.raw_text` (the _normalised_ text, not the original paste), counted in **Unicode code points**, `end` exclusive. In JavaScript use `Array.from(raw_text)` (not `.slice` on the string), otherwise emoji shift every later highlight.
+- Rate limit: **5 analyses per 60 seconds per session** (`429 RATE_LIMITED`).
+- CORS: one allowed origin (`FRONTEND_ORIGIN`); allowed headers `Content-Type`, `X-Session-Id`.
 
----
+## 2. Endpoints
+
+| Method   | Path               | Purpose                                               |
+| -------- | ------------------ | ----------------------------------------------------- |
+| `POST`   | `/api/analyze`     | Analyse a pasted message, save it, return the `Brief` |
+| `GET`    | `/api/briefs`      | This session's briefs, newest first (summaries)       |
+| `GET`    | `/api/briefs/{id}` | One full `Brief`                                      |
+| `PATCH`  | `/api/briefs/{id}` | Save the user's edits; adds a revision                |
+| `DELETE` | `/api/briefs/{id}` | Delete a brief (`204`)                                |
+| `GET`    | `/health`          | Uptime check, no `/api` prefix, no session needed     |
 
 ### `POST /api/analyze`
-
-**Request**
 
 ```json
 {
@@ -44,130 +35,168 @@ Source of truth for shapes = `ai/schemas.py` (Pydantic). If this doc and the cod
 }
 ```
 
-| Field | Type | Rules |
-|---|---|---|
-| `raw_text` | string | required, 1 to 5,000 characters after trimming |
-| `project_type` | string | one of `website`, `mobile_app`, `design`, `general` (default `general`) |
+| Field          | Rules                                                              |
+| -------------- | ------------------------------------------------------------------ |
+| `raw_text`     | required; trimmed; 1 to 5,000 characters                           |
+| `project_type` | `website`, `mobile_app`, `design` or `general` (default `general`) |
 
-**Response `200`: the `Brief` object** (shape below).
-
----
+Returns `200` with a `Brief`. Failures use the error shape in section 6.
 
 ### `GET /api/briefs`
 
-**Response `200`**
-
 ```json
-{ "briefs": [ { "id": "...", "created_at": "...", "project_type": "website",
-                "readiness_score": 38, "preview": "Hey! Need a clean, mobile-friendly..." } ] }
+{
+  "briefs": [
+    {
+      "id": "...",
+      "created_at": "...",
+      "project_type": "website",
+      "readiness_score": 24,
+      "preview": "Hey! Need a clean, mobile-friendly..."
+    }
+  ]
+}
 ```
-
-### `GET /api/briefs/{id}`: returns the full `Brief` object.
 
 ### `PATCH /api/briefs/{id}`
 
-Saves what the user edited. Only these fields can be changed:
-
 ```json
 {
-  "editable_brief": { },
-  "checklist": [ ]
+  "editable_brief": { "launch_delivery_date": { "...": "..." } },
+  "checklist": []
 }
 ```
 
-Backend stores the previous version in `revisions[]` and returns the updated `Brief`.
+Both keys are optional; an empty body changes nothing and creates no revision.
 
-### `DELETE /api/briefs/{id}`: returns `204 No Content`.
+What the server does with `editable_brief`:
 
----
+1. For every key that already exists, it accepts **only `value` and `edited`**. `label`, `category`, `status` and `item_id` always keep their saved values, and an incoming row whose metadata differs from the saved row is ignored. Unknown keys are ignored.
+2. **It recalculates `readiness` itself.** A row counts as _resolved_ when `edited` is true, its status is not `confirmed`, and its value is a real answer (not blank, "TBC", "to be confirmed", "unknown", "pending", "?" and similar). A resolved open item counts as confirmed in the score; clearing it back to a placeholder removes the credit. The client can never send its own score.
+3. It stores the **previous** state as a `Revision` (`saved_at`, `editable_brief`, `checklist`, `readiness`) in one atomic update.
 
-## The `Brief` object
+## 3. The `Brief` object
+
+| Field                               | Notes                                                                                                       |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `id`, `created_at`                  | set by the backend                                                                                          |
+| `project_type`                      | as requested                                                                                                |
+| `raw_text`                          | the **normalised** message; every highlight offset points into this                                         |
+| `normalization`                     | what normalisation changed (see 3.5); may be `null` on old briefs                                           |
+| `readiness`                         | `{ score 0-100, risk_level, open_decisions }`                                                               |
+| `confirmed_items` / `unclear_items` | verified `Item`s, in the order of their quotes in the message                                               |
+| `missing_items`                     | `Item`s with no quote                                                                                       |
+| `unverified_items`                  | AI claims whose quote was **not** found in the message; shown as "could not be verified", never as evidence |
+| `editable_brief`                    | `{ slug: BriefField }`, one row per checklist decision plus extra facts                                     |
+| `checklist`                         | `ChecklistEntry[]`: confirmed, included deliverables and features only                                      |
+| `client_questions`                  | 3 to 5 `ClientQuestion`s, `priority` 1..n, unique, in order                                                 |
+| `verification_proof`                | `{ exact_matches, tolerant_matches, unverified_items, normalization_changed }`                              |
+| `revisions`                         | `Revision[]`, oldest first                                                                                  |
+
+### 3.1 `Item`
+
+| Field          | Notes                                                                                                                                                                                                                            |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`           | `c1`, `u2`, `m3`, `x1`; stable within one brief                                                                                                                                                                                  |
+| `category`     | `identity`, `deliverables`, `functional_scope`, `timeline`, `budget`, `assets_hosting`                                                                                                                                           |
+| `label`        | short title (checklist labels are reused exactly)                                                                                                                                                                                |
+| `status`       | `confirmed` / `unclear` / `missing`                                                                                                                                                                                              |
+| `exact_quote`  | the client's real words, taken from the message; `null` for missing                                                                                                                                                              |
+| `start`, `end` | highlight offsets; only on verified items                                                                                                                                                                                        |
+| `verified`     | true only if the quote was found in `raw_text` by code                                                                                                                                                                           |
+| `reason`       | why it is unclear, or why the decision matters                                                                                                                                                                                   |
+| `polarity`     | **new.** `included` (default) or `excluded`: the client explicitly said they do **not** want it ("no online payment"). An excluded item is a confirmed decision but is never a deliverable. A missing item is always `included`. |
+
+### 3.2 `BriefField`
+
+`{ label, category, value, status, item_id, edited }`. The dict key is a slug of the checklist label (for example `launch_delivery_date`); **loop over the dict, never hard-code keys.** An unedited row that is not `confirmed` always has the value `"To be confirmed"`; a confirmed row holds the client's own quote.
+
+### 3.3 Guarantees the frontend can rely on
+
+1. Everything in `confirmed_items` and `unclear_items` is `verified: true` with a quote and offsets.
+2. `missing_items` never carry a quote or offsets.
+3. Nothing in `editable_brief` is invented: unconfirmed and unedited rows say "To be confirmed".
+4. Every checklist decision for the project type appears exactly once across confirmed, unclear and missing.
+5. `checklist` never contains an `excluded` item.
+
+### 3.4 Readiness
+
+```
+area_credit = (confirmed + 0.25 x unclear) / (confirmed + unclear + missing)
+score       = sum(weight x area_credit) / 100        weights: functional_scope 25, deliverables 20,
+                                                              timeline 20, budget 15, assets_hosting 15, identity 5
+risk_level  : score < 50 -> high,  50 to 74 -> medium,  75 and above -> low
+```
+
+An area with no items earns nothing. Unverified items are ignored. Computed only in Python (`ai/scoring.py`).
+
+### 3.5 `normalization`
 
 ```json
 {
-  "id": "665f...",
-  "created_at": "2026-12-05T10:42:00Z",
-  "project_type": "website",
-  "raw_text": "…normalised client message…",
-
-  "readiness": {
-    "score": 38,
-    "risk_level": "high",
-    "open_decisions": 6
-  },
-
-  "confirmed_items": [ { "...Item..." } ],
-  "unclear_items":   [ { "...Item..." } ],
-  "missing_items":   [ { "...Item..." } ],
-
-  "editable_brief": {
-    "client_name":   { "value": "Sweet Crumbs", "status": "confirmed", "item_id": "c1" },
-    "launch_date":   { "value": "To be confirmed", "status": "unclear", "item_id": "u1" },
-    "budget":        { "value": "To be confirmed", "status": "missing", "item_id": "m3" }
-  },
-
-  "checklist": [
-    { "id": "k1", "text": "Menu page with cake catalogue", "item_id": "c2", "done": false }
-  ],
-
-  "client_questions": [
-    { "id": "q1", "priority": 1, "text": "What payment methods do you want?", "item_id": "m1" }
-  ],
-
-  "revisions": []
+  "changed": true,
+  "changes": [
+    {
+      "kind": "smart_quotes",
+      "label": "Curly quotes replaced with straight quotes",
+      "count": 4
+    }
+  ]
 }
 ```
 
-### `Item` (used in `confirmed_items`, `unclear_items`, `missing_items`)
+Kinds: `unicode_composition`, `line_endings`, `smart_quotes`, `odd_spaces`, `invisible_characters`, `control_characters`, `extra_whitespace`. Words, emoji, Hindi/Marathi text and line breaks are never changed.
 
-| Field | Type | Notes |
-|---|---|---|
-| `id` | string | e.g. `c1`, `u2`, `m3`. Stable within one brief. |
-| `category` | string | rubric pillar: `identity`, `deliverables`, `functional_scope`, `timeline`, `budget`, `assets_hosting` |
-| `label` | string | short title, e.g. "Online ordering" |
-| `status` | string | `confirmed` \| `unclear` \| `missing` |
-| `exact_quote` | string \| null | the client's exact words. **`null` for missing items.** |
-| `start`, `end` | int \| null | highlight offsets. Only set when `verified` is true. |
-| `verified` | boolean | true only if the quote was found verbatim in `raw_text` by the Python verifier |
-| `reason` | string \| null | why it is unclear or why the decision matters |
+## 4. Pipeline (what `POST /api/analyze` runs)
 
-**Guarantees the frontend can rely on**
+`normalise` -> `build prompts (checklist + random fence)` -> `Gemini structured extraction` -> `verify every quote in code` -> `add any skipped checklist decision as Missing` -> `score` -> `brief + checklist` -> `questions`. Only the Gemini call is non-deterministic; everything after it is plain code.
 
-1. Every item in `confirmed_items` / `unclear_items` has `verified: true`, a quote and offsets. Items whose quote failed verification are dropped from these lists (or moved to `unverified_items`, a decision to confirm; see below).
-2. `missing_items` never have a quote or offsets.
-3. Every field in `editable_brief` whose `status` is not `confirmed` has the value `"To be confirmed"`. Nothing is ever invented.
-4. `client_questions` are sorted by `priority` (1 = most important), 3 to 5 entries.
+## 5. Revisions
 
-### Readiness `risk_level`: `low` | `medium` | `high`
+`revisions[]` holds the state **before** each PATCH. The current state is the top-level `editable_brief`, `checklist` and `readiness`.
 
-(Score thresholds to be decided by Sneha in `ai/scoring.py`, then recorded here.)
-
----
-
-## Errors
-
-Every error uses the same shape so the frontend needs only one handler:
+## 6. Errors
 
 ```json
-{ "error": { "code": "EMPTY_INPUT", "message": "Please paste a client message." } }
+{
+  "error": {
+    "code": "EMPTY_INPUT",
+    "message": "Please paste a client message."
+  }
+}
 ```
 
-| HTTP | `code` | When |
-|---|---|---|
-| 422 | `EMPTY_INPUT` | `raw_text` empty or whitespace only |
-| 422 | `INPUT_TOO_LONG` | over 5,000 characters |
-| 422 | `INVALID_PROJECT_TYPE` | not one of the four allowed values |
-| 404 | `NOT_FOUND` | brief id does not exist **or belongs to another session** |
-| 429 | `RATE_LIMITED` | too many requests (protects the Gemini quota) |
-| 502 | `AI_BAD_RESPONSE` | Gemini returned invalid JSON after retries |
-| 503 | `AI_UNAVAILABLE` | Gemini unreachable or timed out |
-| 500 | `INTERNAL_ERROR` | anything unexpected |
+| HTTP | `code`                 | When                                                         |
+| ---- | ---------------------- | ------------------------------------------------------------ |
+| 422  | `EMPTY_INPUT`          | `raw_text` missing, empty, or only invisible characters      |
+| 422  | `INPUT_TOO_LONG`       | over 5,000 characters                                        |
+| 422  | `INVALID_PROJECT_TYPE` | not one of the four values                                   |
+| 422  | `INVALID_SESSION`      | `X-Session-Id` missing or not a UUID                         |
+| 422  | `VALIDATION_ERROR`     | any other invalid request body                               |
+| 404  | `NOT_FOUND`            | brief does not exist, or belongs to another session          |
+| 429  | `RATE_LIMITED`         | more than 5 analyses in 60 seconds                           |
+| 502  | `AI_BAD_RESPONSE`      | Gemini returned unusable JSON after retries                  |
+| 503  | `AI_UNAVAILABLE`       | Gemini unreachable, timed out, over quota, or not configured |
+| 500  | `INTERNAL_ERROR`       | anything unexpected                                          |
 
 ---
 
-## Open decisions (resolve in the first PR review)
+# Round 3 additions (PROPOSED, for team review)
 
-- [ ] **Unverified items:** drop silently, or return them in a separate `unverified_items` list so the UI can show "AI claim could not be verified"? (Sneha's recommendation: return them separately, since this is a selling point for the judges.)
-- [ ] **Max input length:** 5,000 characters OK?
-- [ ] **Session header:** `X-Session-Id` as above, or cookie-based? (Header is simpler across Vercel and Render domains.)
-- [ ] **Score thresholds** for `low` / `medium` / `high`.
+Nothing below is built yet. Shapes owned by the AI module will be added to `ai/schemas.py` and this file in the PR that implements each feature.
+
+| Feature                | Proposed endpoints                                                                                                                                                                                | AI (Sneha)                                              | Backend (Kajol)                   | Frontend               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------- | ---------------------- |
+| **Reply merger**       | `POST /api/briefs/{id}/replies` returns a merge **proposal**, changes nothing<br>`POST /api/briefs/{id}/replies/{proposal_id}/apply` with `{ "approved_change_ids": [...] }`<br>`POST .../reject` | extraction, verification against the reply, diff, apply | store proposals, versions         | diff view in Evolution |
+| **Milestone planner**  | `POST /api/briefs/{id}/plan` (generate), `GET` (read)                                                                                                                                             | task proposal, graph validation, blocked status         | persist per version               | plan view              |
+| **Conflict detection** | `GET /api/briefs/{id}/conflicts`                                                                                                                                                                  | contradictions vs feasibility warnings, two quotes each | cache by version                  | side-by-side quotes    |
+| **Freeze and share**   | `POST /api/briefs/{id}/freeze`, `POST /api/briefs/{id}/shares`, `DELETE /api/shares/{token}`, `GET /api/shared/{token}`                                                                           | none                                                    | SHA-256 baseline, expiring tokens | freeze and share UI    |
+
+Cross-cutting decisions to agree:
+
+1. **Versioning.** `Brief.version: int`, bumped by every PATCH and every applied merge. Mutating calls send `If-Match: <version>`; a stale one gets `409 VERSION_CONFLICT` with the current brief.
+2. **Idempotency.** `Idempotency-Key: <uuid>` on `POST /api/analyze` and the reply endpoint, so a retry never creates a second brief or a second Gemini call.
+3. **CORS.** Add `If-Match` and `Idempotency-Key` to `allow_headers`, and expose the version header, or the browser will block these calls.
+4. **Message sources.** `raw_text` stays the original message (nothing breaks). Replies are stored as `messages[]`; an `Item` gets an optional `source_id` so its quote and offsets can point into a reply.
+5. **Approval gate.** A merge proposal is never applied automatically. Statements that are still vague stay `unclear`, even in a reply.
+6. **Read-only share pages** never expose `session_id`, and need no `X-Session-Id`.

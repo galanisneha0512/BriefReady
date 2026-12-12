@@ -71,6 +71,18 @@ class ItemStatus(str, Enum):
     MISSING = "missing"       # an important decision the message never touches
 
 
+class Polarity(str, Enum):
+    """
+    Did the client ask FOR this, or explicitly say they do NOT want it?
+
+    Without this, "no online payment" and "online payment" would both be filed as a confirmed
+    'Payments' item, and the checklist would list a feature the client refused. An excluded item
+    is still a clear decision (it counts as confirmed) but it is NOT a deliverable.
+    """
+    INCLUDED = "included"
+    EXCLUDED = "excluded"
+
+
 class RiskLevel(str, Enum):
     """Scope-risk shown next to the readiness score. Thresholds live in scoring.py."""
     LOW = "low"
@@ -107,6 +119,14 @@ class ExtractedItem(BaseModel):
             "For confirmed and unclear items: the client's words COPIED CHARACTER FOR "
             "CHARACTER from the message. Never paraphrase, never fix spelling, never "
             "join separate parts. For missing items this MUST be null."
+        ),
+    )
+    polarity: Polarity = Field(
+        default=Polarity.INCLUDED,
+        description=(
+            "excluded ONLY when the client explicitly says they do NOT want something "
+            "(for example 'no online payment', 'don't need a logo', 'without login'); the quote must "
+            "contain the negation. Use included for everything else, and always for missing items."
         ),
     )
     reason: str | None = Field(
@@ -160,6 +180,8 @@ class Item(BaseModel):
     # True ONLY when verifier.py found the quote in raw_text.
     verified: bool = False
     reason: str | None = None
+    # "excluded" = the client explicitly said they do NOT want this (see Polarity).
+    polarity: Polarity = Polarity.INCLUDED
 
     @model_validator(mode="after")
     def _enforce_contract(self) -> "Item":
@@ -175,6 +197,9 @@ class Item(BaseModel):
         # Rule 3: a missing item has, by definition, nothing to quote.
         if self.status == ItemStatus.MISSING and (self.exact_quote is not None or self.verified):
             raise ValueError("missing items must have no quote and cannot be verified")
+        # Rule 4: "excluded" is something the client SAID, so a missing item (nothing said) cannot be excluded.
+        if self.polarity == Polarity.EXCLUDED and self.status == ItemStatus.MISSING:
+            raise ValueError("a missing item cannot be excluded")
         return self
 
 
@@ -237,6 +262,22 @@ class VerificationProof(BaseModel):
     normalization_changed: bool
 
 
+class NormalizationChange(BaseModel):
+    """One kind of cleanup the normaliser applied, e.g. 4 curly quotes replaced."""
+    kind: str = Field(description="Stable machine name, e.g. 'smart_quotes'.")
+    label: str = Field(description="Sentence for the UI, e.g. 'Curly quotes replaced with straight quotes'.")
+    count: int = Field(ge=1)
+
+
+class NormalizationReport(BaseModel):
+    """
+    What changed between the pasted text and Brief.raw_text. This is why highlights can still be
+    trusted: the user sees exactly which invisible differences were removed before analysis.
+    """
+    changed: bool
+    changes: list[NormalizationChange] = Field(default_factory=list)
+
+
 class AnalysisResult(BaseModel):
     """
     What ai.pipeline.analyze_request() returns.
@@ -249,6 +290,7 @@ class AnalysisResult(BaseModel):
     project_type: ProjectType
     readiness: Readiness
     verification_proof: VerificationProof | None = None
+    normalization: NormalizationReport | None = None
 
     confirmed_items: list[Item] = Field(default_factory=list)
     unclear_items: list[Item] = Field(default_factory=list)

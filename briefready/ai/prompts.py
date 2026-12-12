@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from ai.normalizer import END_MARKER_PREFIX, MARKER_PREFIX, wrap_for_prompt
 from ai.rubric import format_rubric
 from ai.schemas import (
-    Category, ExtractedItem, ExtractedQuestion, ExtractionResult, ItemStatus, ProjectType,
+    Category, ExtractedItem, ExtractedQuestion, ExtractionResult, ItemStatus, Polarity, ProjectType,
 )
 
 # ----------------------------------------------------------------------------
@@ -27,7 +27,7 @@ from ai.schemas import (
 # runs the verifier on it, so the example itself can never contain a quote that is not in its message.
 # It uses a DIFFERENT message from the demo ones so the model does not parrot demo content.
 # ----------------------------------------------------------------------------
-EXAMPLE_MESSAGE = "Need a logo ASAP for my cafe 'Brew Bros'."
+EXAMPLE_MESSAGE = "Need a logo ASAP for my cafe 'Brew Bros'. No need for a business card."
 
 EXAMPLE_OUTPUT = ExtractionResult(
     items=[
@@ -38,6 +38,9 @@ EXAMPLE_OUTPUT = ExtractionResult(
         ExtractedItem(category=Category.TIMELINE, label="Launch / delivery date",
                       status=ItemStatus.UNCLEAR, exact_quote="ASAP",
                       reason="ASAP has no date or review time, so two people would plan it differently."),
+        ExtractedItem(category=Category.DELIVERABLES, label="Business card",
+                      status=ItemStatus.CONFIRMED, exact_quote="No need for a business card",
+                      polarity=Polarity.EXCLUDED),
         ExtractedItem(category=Category.DELIVERABLES, label="File formats",
                       status=ItemStatus.MISSING,
                       reason="The designer must know which files to deliver (print, web, editable)."),
@@ -68,6 +71,9 @@ THE THREE STATUSES
 - confirmed: the client stated it specifically enough that two different builders would read it the same way. Examples: "website", "mobile-friendly", "pay online", a named brand, a stated date such as "by 20 November".
 - unclear: the client mentioned the topic but the wording can be read several ways. Vague words are ALWAYS unclear: clean, simple, modern, premium, nice, professional, easy, quickly, fast, ASAP, soon, affordable, cheap, budget-friendly, "like Zomato". Dates without a real date are unclear too: "before Diwali", "next week", "soon". If the client contradicts themselves (for example "full custom app with live tracking, simple 2-day job"), mark the conflicting phrases unclear and say in the reason that they conflict.
 - missing: an important decision for this kind of project that the message never touches at all.
+
+EXCLUSIONS (polarity)
+If the client explicitly says they do NOT want something ("no online payment", "don't need a logo", "without login"), output it as a confirmed item with polarity "excluded" and a quote that includes the negation. That is a clear decision, but it is not something to build. Use polarity "included" for everything else. A missing item is always "included". Never treat a negation as a request for the thing: "no payments" is not a payments feature.
 
 RULES FOR exact_quote (your output is checked by a program; a wrong quote is thrown away)
 1. Copy the client's words character for character from the message. Never paraphrase, translate, correct spelling, change punctuation or change capital letters.

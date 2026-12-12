@@ -171,3 +171,39 @@ def test_demo_formatter_shows_quotes_offsets_and_questions():
     out = format_result(run())
     assert 'Core features "see our menu and order cakes" [115:143]' in out
     assert "EDITABLE BRIEF" in out and "QUESTIONS" in out and "To be confirmed" in out
+
+# ---------- Round 3 ---------------------------------------------------------------------------------
+
+def test_exclusions_flow_through_to_the_result_and_stay_off_the_checklist():
+    text = "Need a website for my bakery. No online payment please."
+    ext = ExtractionResult(items=[
+        ExtractedItem(category=Category.DELIVERABLES, label="Type of deliverable", status=ItemStatus.CONFIRMED,
+                      exact_quote="a website"),
+        ExtractedItem(category=Category.FUNCTIONAL_SCOPE, label="Payments and enquiries", status=ItemStatus.CONFIRMED,
+                      exact_quote="No online payment", polarity="excluded"),
+    ], questions=[])
+    r = run(text=text, extraction=ext)
+    excluded = [i for i in r.confirmed_items if i.polarity.value == "excluded"]
+    assert [i.label for i in excluded] == ["Payments and enquiries"]
+    assert all("Payments" not in c.text for c in r.checklist)
+    assert r.editable_brief["payments_and_enquiries"].value == "No online payment"
+
+
+def test_result_carries_a_normalisation_report():
+    clean = run()
+    assert clean.normalization is not None and clean.normalization.changed is False
+
+    pasted = "Need a website for \u2018Green Leaf\u2019 nursery\u00a0in  Nagpur."
+    r = run(text=pasted, extraction=ExtractionResult(items=[], questions=[]))
+    kinds = {c.kind for c in r.normalization.changes}
+    assert r.normalization.changed and {"smart_quotes", "odd_spaces"} <= kinds
+    assert r.verification_proof.normalization_changed is True
+
+
+def test_marathi_quote_cut_mid_word_is_quarantined_by_the_pipeline():
+    text = "\u092e\u093e\u091d\u094d\u092f\u093e \u0926\u0941\u0915\u093e\u0928\u093e\u0938\u093e\u0920\u0940 \u090f\u0915 app \u0939\u0935\u0902 \u0906\u0939\u0947"
+    stem = "\u0926\u0941\u0915\u093e\u0928"                               # the shop word, cut before its vowel sign
+    ext = ExtractionResult(items=[ExtractedItem(category=Category.IDENTITY, label="Client / brand name",
+                                                status=ItemStatus.CONFIRMED, exact_quote=stem)], questions=[])
+    r = run(text=text, ptype=ProjectType.MOBILE_APP, extraction=ext)
+    assert r.confirmed_items == [] and [i.label for i in r.unverified_items] == ["Client / brand name"]

@@ -19,7 +19,7 @@ import re
 
 from ai.rubric import CATEGORY_ORDER, decisions_for
 from ai.schemas import (
-    TO_BE_CONFIRMED, BriefField, Category, ChecklistEntry, Item, ItemStatus, ProjectType,
+    TO_BE_CONFIRMED, BriefField, Category, ChecklistEntry, Item, ItemStatus, Polarity, ProjectType,
 )
 from ai.verifier import VerificationResult
 
@@ -97,7 +97,10 @@ def build_brief(
     checklist = [
         ChecklistEntry(id=f"k{n}", text=f"{item.label}: {item.exact_quote}", item_id=item.id)
         for n, item in enumerate(
-            (i for i in result.confirmed if i.category in CHECKLIST_CATEGORIES), start=1
+            (i for i in result.confirmed
+             # "No online payment" is a confirmed DECISION (it shows in the brief and the audit)
+             # but it is not something to build, so it never goes on the deliverables checklist.
+             if i.category in CHECKLIST_CATEGORIES and i.polarity == Polarity.INCLUDED), start=1
         )
     ]
     return brief, checklist

@@ -11,9 +11,10 @@ from pydantic import ValidationError
 
 from ai.schemas import (
     TO_BE_CONFIRMED, AnalysisResult, AnalyzeRequest, ApplyMergeRequest, BriefField, Category,
-    ChangeType, ExtractionResult, Item, ItemStatus, MergeProposal, MessageSource,
-    NormalizationReport, Polarity, ProjectType, ProposedChange, Readiness, ReplyExtractionResult,
-    ReplyRequest, RiskLevel, ScoreDiff, VerificationProof,
+    ChangeType, ExtractionResult, Item, ItemStatus, MergeProposal, MessageSource, Milestone,
+    MilestonePhase, NormalizationReport, PlanExtractionResult, PlanSummary, PlanTask, Polarity,
+    ProjectPlan, ProjectType, ProposedChange, Readiness, ReplyExtractionResult, ReplyRequest,
+    RiskLevel, ScoreDiff, TaskOwner, VerificationProof,
 )
 
 RAW = "Need a logo ASAP"
@@ -192,3 +193,70 @@ def test_proposed_change_and_score_diff_enforce_invariants():
     req = ApplyMergeRequest(approved_change_ids=["chg_1"])
     assert req.approved_change_ids == ["chg_1"]
     assert "changes" in ReplyExtractionResult.model_json_schema()["properties"]
+
+
+# ---------- Round 3, Improvement 2: milestone and blocker planner schemas ----------------------
+
+def _sample_milestone(task_ids, blocked_count=0):
+    return Milestone(
+        id="ms_build",
+        title="Core Build",
+        phase=MilestonePhase.BUILD,
+        order=1,
+        task_ids=task_ids,
+        blocked=blocked_count > 0,
+        ready_count=len(task_ids) - blocked_count,
+        blocked_count=blocked_count,
+    )
+
+
+def test_project_plan_rejects_cycles_broken_refs_untraced_builders_and_blocked_mismatch():
+    assert "tasks" in PlanExtractionResult.model_json_schema()["properties"]
+
+    # 1. Builder task with no source_item_ids is rejected.
+    t_untraced = PlanTask(
+        id="bt_1", title="Build site", owner=TaskOwner.BUILDER, phase=MilestonePhase.BUILD,
+        milestone_id="ms_build", source_item_ids=[],
+    )
+    with pytest.raises(ValidationError):
+        ProjectPlan(
+            milestones=[_sample_milestone(["bt_1"])],
+            tasks=[t_untraced],
+            summary=PlanSummary(total_tasks=1, builder_tasks=1, client_prerequisites=0, ready_tasks=1, blocked_tasks=0),
+        )
+
+    # 2. Broken depends_on reference is rejected.
+    t_broken = PlanTask(
+        id="bt_1", title="Build site", owner=TaskOwner.BUILDER, phase=MilestonePhase.BUILD,
+        milestone_id="ms_build", source_item_ids=["c1"], depends_on=["missing_task"],
+    )
+    with pytest.raises(ValidationError):
+        ProjectPlan(
+            milestones=[_sample_milestone(["bt_1"])],
+            tasks=[t_broken],
+            summary=PlanSummary(total_tasks=1, builder_tasks=1, client_prerequisites=0, ready_tasks=1, blocked_tasks=0),
+        )
+
+    # 3. Cycle between bt_1 and bt_2 is rejected.
+    t1 = PlanTask(id="bt_1", title="Step 1", owner=TaskOwner.BUILDER, phase=MilestonePhase.BUILD,
+                  milestone_id="ms_build", source_item_ids=["c1"], depends_on=["bt_2"])
+    t2 = PlanTask(id="bt_2", title="Step 2", owner=TaskOwner.BUILDER, phase=MilestonePhase.BUILD,
+                  milestone_id="ms_build", source_item_ids=["c1"], depends_on=["bt_1"])
+    with pytest.raises(ValidationError):
+        ProjectPlan(
+            milestones=[_sample_milestone(["bt_1", "bt_2"])],
+            tasks=[t1, t2],
+            summary=PlanSummary(total_tasks=2, builder_tasks=2, client_prerequisites=0, ready_tasks=2, blocked_tasks=0),
+        )
+
+    # 4. Inconsistent blocked flag (depends on a blocked task but blocked=False) is rejected.
+    cp = PlanTask(id="cp_content", title="Content", owner=TaskOwner.CLIENT, phase=MilestonePhase.BUILD,
+                  milestone_id="ms_build", blocked_by_item_ids=["m1"], blocked=True)
+    bt = PlanTask(id="bt_1", title="Build", owner=TaskOwner.BUILDER, phase=MilestonePhase.BUILD,
+                  milestone_id="ms_build", source_item_ids=["c1"], depends_on=["cp_content"], blocked=False)
+    with pytest.raises(ValidationError):
+        ProjectPlan(
+            milestones=[_sample_milestone(["cp_content", "bt_1"], blocked_count=1)],
+            tasks=[cp, bt],
+            summary=PlanSummary(total_tasks=2, builder_tasks=1, client_prerequisites=1, ready_tasks=1, blocked_tasks=1),
+        )

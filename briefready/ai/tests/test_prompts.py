@@ -7,8 +7,11 @@ from ai.prompts import (
     MERGE_EXAMPLE_OUTPUT,
     MERGE_EXAMPLE_REPLY,
     MERGE_SYSTEM_PROMPT,
+    PLAN_EXAMPLE_OUTPUT,
+    PLAN_SYSTEM_PROMPT,
     SYSTEM_PROMPT,
     build_merge_prompts,
+    build_plan_prompts,
     build_prompts,
 )
 from ai.rubric import decisions_for
@@ -18,10 +21,15 @@ from ai.schemas import (
     ExtractionResult,
     Item,
     ItemStatus,
+    MilestonePhase,
+    PlanExtractionResult,
+    PlanTask,
+    Polarity,
     ProjectType,
     Readiness,
     ReplyExtractionResult,
     RiskLevel,
+    TaskOwner,
 )
 from ai.verifier import find_quote, verify_items
 
@@ -121,3 +129,39 @@ def test_build_merge_prompts_includes_all_existing_items_and_fences_reply():
     start = p.user.index(MARKER_PREFIX)
     assert p.user.index(attack) > start
     assert p.user.rstrip().endswith(">>>")
+
+
+# ---------- Round 3, Improvement 2: plan prompts ------------------------------------------------
+
+def test_plan_system_prompt_and_example_roundtrip():
+    for phrase in ("CONFIRMED", "EXCLUDED", "source_item_ids", "Never create dependency cycles"):
+        assert phrase in PLAN_SYSTEM_PROMPT
+    PlanExtractionResult.model_validate_json(PLAN_EXAMPLE_OUTPUT.model_dump_json())
+
+
+def test_build_plan_prompts_separates_confirmed_excluded_open_and_prereqs():
+    brief = AnalysisResult(
+        raw_text="Website for Sweet Crumbs. No online payment. Launch before Diwali.",
+        project_type=ProjectType.WEBSITE,
+        readiness=Readiness(score=40, risk_level=RiskLevel.HIGH, open_decisions=1),
+        confirmed_items=[
+            Item(id="c1", category=Category.DELIVERABLES, label="Type of deliverable",
+                 status=ItemStatus.CONFIRMED, exact_quote="Website", start=0, end=7, verified=True),
+            Item(id="c2", category=Category.FUNCTIONAL_SCOPE, label="Payments and enquiries",
+                 status=ItemStatus.CONFIRMED, exact_quote="No online payment", start=26, end=43,
+                 verified=True, polarity=Polarity.EXCLUDED),
+        ],
+        unclear_items=[
+            Item(id="u1", category=Category.TIMELINE, label="Launch / delivery date",
+                 status=ItemStatus.UNCLEAR, exact_quote="before Diwali", start=52, end=65,
+                 verified=True, reason="No date"),
+        ],
+    )
+    prereqs = [
+        PlanTask(id="cp_domain_hosting", title="Provide domain registrar and hosting access",
+                 owner=TaskOwner.CLIENT, phase=MilestonePhase.LAUNCH, milestone_id="ms_launch", blocked=True)
+    ]
+    p = build_plan_prompts(brief, prereqs)
+    assert p.system == PLAN_SYSTEM_PROMPT
+    assert "[c1]" in p.user and "[c2]" in p.user and "[u1]" in p.user and "[cp_domain_hosting]" in p.user
+    assert p.user.index("[c1]") < p.user.index("EXCLUDED ITEMS") < p.user.index("[c2]")

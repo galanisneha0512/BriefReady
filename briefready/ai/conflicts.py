@@ -78,6 +78,7 @@ _RANGE_SEP_RE = re.compile(r"^\s*(?:to|through|till|until|-|–|—|and)\s*$", r
 _RANGE_LEAD_RE = re.compile(r"\b(?:from|between)\s*$", re.IGNORECASE)
 _START_ROLE_RE = re.compile(r"\b(?:start|starting|kickoff|begin|commence|available\s+from)\b", re.IGNORECASE)
 _REVIEW_ROLE_RE = re.compile(r"\b(?:review|draft|feedback|demo|mockup|prototype)\b", re.IGNORECASE)
+_ASSET_ROLE_RE = re.compile(r"\b(?:photos?|content|menu\s+text|copy|assets?|files?|send|share)\b", re.IGNORECASE)
 _DEADLINE_ROLE_RE = re.compile(r"\b(?:launch|deliver\w*|deadline|go\s+live|live|ready|due)\b", re.IGNORECASE)
 
 
@@ -96,7 +97,7 @@ class _DateMention:
 
 def _classify_date_role(text: str, start: int, end: int, prev_end: int = 0) -> str:
     # Restrict the role window to the local clause so one milestone's label never bleeds into the next.
-    left = max(prev_end, start - 35)
+    left = max(prev_end, start - 50)
     for sep in (".", ",", ";", "\n"):
         idx = text.rfind(sep, left, start)
         if idx != -1:
@@ -112,6 +113,8 @@ def _classify_date_role(text: str, start: int, end: int, prev_end: int = 0) -> s
         return "review"
     if _START_ROLE_RE.search(window):
         return "start"
+    if _ASSET_ROLE_RE.search(window) and not _DEADLINE_ROLE_RE.search(window):
+        return "asset_handoff"
     if _DEADLINE_ROLE_RE.search(window):
         return "deadline"
     return "unspecified"
@@ -193,7 +196,7 @@ def _dates_same(d1: _DateMention, d2: _DateMention) -> bool:
 
 
 def _roles_compatible_for_conflict(r1: str, r2: str) -> bool:
-    distinct_milestones = {"start", "review"}
+    distinct_milestones = {"start", "review", "asset_handoff"}
     if (r1 in distinct_milestones and r2 == "deadline") or (r2 in distinct_milestones and r1 == "deadline"):
         return False
     if r1 in distinct_milestones and r2 in distinct_milestones and r1 != r2:

@@ -78,6 +78,9 @@ def test_rule_pass_skips_date_ranges_and_distinct_milestone_roles():
     b_roles = _brief("First draft review on 10 Nov, final launch by 25 Nov.")
     assert detect_rule_conflicts(b_roles) == []
 
+    b_handoff = _brief("I will send all photos and menu text by 10 December. Launch on 20 December.")
+    assert detect_rule_conflicts(b_handoff) == []
+
 
 def test_rule_pass_detects_conflicting_budget_amounts_and_disjoint_ranges():
     b_amounts = _brief("Total budget is Rs 15,000. Wait, max budget is Rs 35,000.")

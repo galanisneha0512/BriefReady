@@ -90,6 +90,14 @@ class RiskLevel(str, Enum):
     HIGH = "high"
 
 
+class ChangeType(str, Enum):
+    """How a client reply changes a brief item."""
+    ADDED = "added"       # a brand-new requirement not previously in the brief
+    RESOLVED = "resolved" # an open (unclear/missing) decision is now confirmed
+    UPDATED = "updated"   # details, quote, or polarity changed (or missing -> unclear)
+    REOPENED = "reopened" # a previously confirmed decision became unclear again
+
+
 # ============================================================================
 # LAYER 1 - WHAT GEMINI RETURNS  (lenient; verified later by verifier.py)
 # ============================================================================
@@ -161,6 +169,60 @@ class ExtractionResult(BaseModel):
     questions: list[ExtractedQuestion]
 
 
+class ExtractedMergeChange(BaseModel):
+    """One proposed change Gemini spotted when comparing a client reply against the brief."""
+
+    target_item_id: str | None = Field(
+        default=None,
+        description=(
+            "The id of the existing item this reply updates, resolves, or contradicts "
+            "(e.g. 'u1', 'm3', 'c2'). Use null ONLY when the reply introduces a genuinely "
+            "new requirement that is not in the existing items."
+        ),
+    )
+    category: Category = Field(
+        description="Which rubric pillar this belongs to (reuse the target item's category when updating one)."
+    )
+    label: str = Field(
+        description="Short title; reuse the target item's exact label when target_item_id is set."
+    )
+    proposed_status: ItemStatus = Field(
+        description=(
+            "confirmed = the reply states the decision specifically; "
+            "unclear = the reply mentions it vaguely or ambiguously. "
+            "Do not output missing here."
+        )
+    )
+    exact_quote: str | None = Field(
+        default=None,
+        description=(
+            "The client's words COPIED CHARACTER FOR CHARACTER from the REPLY message only "
+            "(never from the earlier message). Never paraphrase or join separate parts."
+        ),
+    )
+    polarity: Polarity = Field(
+        default=Polarity.INCLUDED,
+        description=(
+            "excluded ONLY when the reply explicitly says they do NOT want something; "
+            "the quote must contain the negation. Use included for everything else."
+        ),
+    )
+    reason: str | None = Field(
+        default=None,
+        description=(
+            "Unclear: one short sentence on why the reply wording is still risky or ambiguous. "
+            "Confirmed: null (or a brief note if it reverses a previous confirmed decision)."
+        ),
+    )
+
+
+class ReplyExtractionResult(BaseModel):
+    """The complete JSON object Gemini must return when analysing a follow-up reply."""
+
+    changes: list[ExtractedMergeChange]
+    questions: list[ExtractedQuestion] = Field(default_factory=list)
+
+
 # ============================================================================
 # LAYER 2 - WHAT THE API RETURNS  (strict; enforces the contract guarantees)
 # ============================================================================
@@ -173,11 +235,14 @@ class Item(BaseModel):
     label: str
     status: ItemStatus
     exact_quote: str | None = None
-    # Highlight position in Brief.raw_text. `end` is exclusive, so
-    # raw_text[start:end] is the highlighted phrase.
+    # Highlight position in the source message (`Brief.raw_text` when `source_id` is None,
+    # or `MessageSource.raw_text` for the matching `source_id`). `end` is exclusive.
     start: int | None = Field(default=None, ge=0)
     end: int | None = Field(default=None, ge=0)
-    # True ONLY when verifier.py found the quote in raw_text.
+    # Which message the quote and offsets came from: None = initial Brief.raw_text,
+    # otherwise the id of a reply in Brief.messages.
+    source_id: str | None = None
+    # True ONLY when verifier.py found the quote in the source message.
     verified: bool = False
     reason: str | None = None
     # "excluded" = the client explicitly said they do NOT want this (see Polarity).
@@ -194,9 +259,11 @@ class Item(BaseModel):
         # Rule 2: offsets without verification would highlight unproven text.
         elif self.start is not None or self.end is not None:
             raise ValueError("offsets are only allowed on verified items")
-        # Rule 3: a missing item has, by definition, nothing to quote.
-        if self.status == ItemStatus.MISSING and (self.exact_quote is not None or self.verified):
-            raise ValueError("missing items must have no quote and cannot be verified")
+        # Rule 3: a missing item has, by definition, nothing to quote or point to.
+        if self.status == ItemStatus.MISSING and (
+            self.exact_quote is not None or self.verified or self.source_id is not None
+        ):
+            raise ValueError("missing items must have no quote, no source_id, and cannot be verified")
         # Rule 4: "excluded" is something the client SAID, so a missing item (nothing said) cannot be excluded.
         if self.polarity == Polarity.EXCLUDED and self.status == ItemStatus.MISSING:
             raise ValueError("a missing item cannot be excluded")
@@ -278,6 +345,14 @@ class NormalizationReport(BaseModel):
     changes: list[NormalizationChange] = Field(default_factory=list)
 
 
+class MessageSource(BaseModel):
+    """A follow-up client reply attached to a brief. Offsets on items with source_id == id point into raw_text."""
+    id: str
+    raw_text: str
+    normalization: NormalizationReport | None = None
+    received_at: datetime | None = None
+
+
 class AnalysisResult(BaseModel):
     """
     What ai.pipeline.analyze_request() returns.
@@ -302,17 +377,28 @@ class AnalysisResult(BaseModel):
     editable_brief: dict[str, BriefField] = Field(default_factory=dict)
     checklist: list[ChecklistEntry] = Field(default_factory=list)
     client_questions: list[ClientQuestion] = Field(default_factory=list)
+    # Follow-up client messages whose verified quotes are referenced via Item.source_id.
+    messages: list[MessageSource] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _items_in_right_bucket(self) -> "AnalysisResult":
         # Guarantee for the frontend: the list an item sits in always matches
         # its status, and confirmed/unclear items are always highlightable.
+        message_ids = [m.id for m in self.messages]
+        if len(message_ids) != len(set(message_ids)):
+            raise ValueError("messages must have unique ids")
+        known_sources = set(message_ids)
+
         for it in self.confirmed_items:
             if it.status != ItemStatus.CONFIRMED or not it.verified:
                 raise ValueError(f"{it.id}: confirmed_items must hold verified confirmed items")
+            if it.source_id is not None and it.source_id not in known_sources:
+                raise ValueError(f"{it.id}: unknown source_id '{it.source_id}'")
         for it in self.unclear_items:
             if it.status != ItemStatus.UNCLEAR or not it.verified:
                 raise ValueError(f"{it.id}: unclear_items must hold verified unclear items")
+            if it.source_id is not None and it.source_id not in known_sources:
+                raise ValueError(f"{it.id}: unknown source_id '{it.source_id}'")
         for it in self.missing_items:
             if it.status != ItemStatus.MISSING:
                 raise ValueError(f"{it.id}: missing_items must hold missing items")
@@ -355,3 +441,90 @@ class BriefUpdate(BaseModel):
     """Body of PATCH /api/briefs/{id}. Only these two things are user-editable."""
     editable_brief: dict[str, BriefField] | None = None
     checklist: list[ChecklistEntry] | None = None
+
+
+# ----------------------------------------------------------------------------
+# Round 3, Improvement 1: Client reply merger models
+# ----------------------------------------------------------------------------
+
+class ProposedChange(BaseModel):
+    """One verified diff row in a merge proposal, before and after."""
+    id: str = Field(description="Stable within one proposal: chg_1, chg_2 ...")
+    change_type: ChangeType
+    target_item_id: str | None = None
+    before: Item | None = None
+    after: Item
+    match_exact: bool = True
+
+    @model_validator(mode="after")
+    def _enforce_diff_contract(self) -> "ProposedChange":
+        if not self.after.verified or self.after.status == ItemStatus.MISSING:
+            raise ValueError(f"{self.id}: proposed after-item must be verified and non-missing")
+        if self.after.source_id is None:
+            raise ValueError(f"{self.id}: proposed after-item must carry the reply's source_id")
+        if self.change_type == ChangeType.ADDED:
+            if self.target_item_id is not None or self.before is not None:
+                raise ValueError(f"{self.id}: added change cannot have target_item_id or before item")
+        else:
+            if self.target_item_id is None or self.before is None:
+                raise ValueError(f"{self.id}: {self.change_type.value} change requires target_item_id and before item")
+            if self.before.id != self.target_item_id:
+                raise ValueError(f"{self.id}: before.id must match target_item_id")
+        return self
+
+
+class ScoreDiff(BaseModel):
+    """Projected readiness change computed in code if all proposed changes are approved."""
+    score_before: int = Field(ge=0, le=100)
+    score_after: int = Field(ge=0, le=100)
+    score_delta: int = Field(ge=-100, le=100)
+    risk_before: RiskLevel
+    risk_after: RiskLevel
+    open_decisions_before: int = Field(ge=0)
+    open_decisions_after: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _check_delta(self) -> "ScoreDiff":
+        if self.score_delta != self.score_after - self.score_before:
+            raise ValueError("score_delta must equal score_after - score_before")
+        return self
+
+
+class MergeProposal(BaseModel):
+    """
+    Output of ai.merger.propose_merge(). Never mutates the brief until apply_merge() runs.
+    Every change in `changes` has been verified against `message.raw_text`.
+    """
+    message: MessageSource
+    changes: list[ProposedChange] = Field(default_factory=list)
+    unverified_claims: list[Item] = Field(default_factory=list)
+    score_diff: ScoreDiff
+    verification_proof: VerificationProof
+    proposed_questions: list[ExtractedQuestion] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _enforce_proposal_contract(self) -> "MergeProposal":
+        seen_ids: set[str] = set()
+        for chg in self.changes:
+            if chg.id in seen_ids:
+                raise ValueError(f"duplicate change id '{chg.id}'")
+            seen_ids.add(chg.id)
+            if chg.after.source_id != self.message.id:
+                raise ValueError(f"{chg.id}: after.source_id must match message.id")
+        for claim in self.unverified_claims:
+            if claim.verified:
+                raise ValueError(f"{claim.id}: unverified_claims cannot hold verified items")
+        return self
+
+
+class ReplyRequest(BaseModel):
+    """Body of POST /api/briefs/{id}/replies."""
+    reply_text: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_RAW_TEXT_CHARS),
+    ]
+
+
+class ApplyMergeRequest(BaseModel):
+    """Body of POST /api/briefs/{id}/replies/{proposal_id}/apply."""
+    approved_change_ids: list[str] = Field(default_factory=list)

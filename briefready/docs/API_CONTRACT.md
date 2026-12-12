@@ -91,6 +91,7 @@ What the server does with `editable_brief`:
 | `checklist`                         | `ChecklistEntry[]`: confirmed, included deliverables and features only                                      |
 | `client_questions`                  | 3 to 5 `ClientQuestion`s, `priority` 1..n, unique, in order                                                 |
 | `verification_proof`                | `{ exact_matches, tolerant_matches, unverified_items, normalization_changed }`                              |
+| `messages`                          | `MessageSource[]`: follow-up client replies attached via approved merges (empty list initially)             |
 | `revisions`                         | `Revision[]`, oldest first                                                                                  |
 
 ### 3.1 `Item`
@@ -103,9 +104,10 @@ What the server does with `editable_brief`:
 | `status`       | `confirmed` / `unclear` / `missing`                                                                                                                                                                                              |
 | `exact_quote`  | the client's real words, taken from the message; `null` for missing                                                                                                                                                              |
 | `start`, `end` | highlight offsets; only on verified items                                                                                                                                                                                        |
-| `verified`     | true only if the quote was found in `raw_text` by code                                                                                                                                                                           |
+| `source_id`    | **new.** `null` when the quote and offsets point into `Brief.raw_text`, or the `id` of a `MessageSource` in `Brief.messages` when they point into a follow-up reply. Always `null` for `missing` items.                          |
+| `verified`     | true only if the quote was found in its source message (`raw_text` or `messages[source_id].raw_text`) by code                                                                                                                    |
 | `reason`       | why it is unclear, or why the decision matters                                                                                                                                                                                   |
-| `polarity`     | **new.** `included` (default) or `excluded`: the client explicitly said they do **not** want it ("no online payment"). An excluded item is a confirmed decision but is never a deliverable. A missing item is always `included`. |
+| `polarity`     | `included` (default) or `excluded`: the client explicitly said they do **not** want it ("no online payment"). An excluded item is a confirmed decision but is never a deliverable. A missing item is always `included`.          |
 
 ### 3.2 `BriefField`
 
@@ -181,22 +183,31 @@ Kinds: `unicode_composition`, `line_endings`, `smart_quotes`, `odd_spaces`, `inv
 
 ---
 
-# Round 3 additions (PROPOSED, for team review)
+# Round 3 additions
 
-Nothing below is built yet. Shapes owned by the AI module will be added to `ai/schemas.py` and this file in the PR that implements each feature.
+Shapes owned by the AI module are added to `ai/schemas.py` and documented here as each feature is built.
 
-| Feature                | Proposed endpoints                                                                                                                                                                                | AI (Sneha)                                              | Backend (Kajol)                   | Frontend               |
+| Feature                | Endpoints                                                                                                                                                                                         | AI (Sneha)                                              | Backend (Kajol)                   | Frontend               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------- | ---------------------- |
-| **Reply merger**       | `POST /api/briefs/{id}/replies` returns a merge **proposal**, changes nothing<br>`POST /api/briefs/{id}/replies/{proposal_id}/apply` with `{ "approved_change_ids": [...] }`<br>`POST .../reject` | extraction, verification against the reply, diff, apply | store proposals, versions         | diff view in Evolution |
+| **Reply merger**       | `POST /api/briefs/{id}/replies` returns a merge **proposal**, changes nothing<br>`POST /api/briefs/{id}/replies/{proposal_id}/apply` with `{ "approved_change_ids": [...] }`<br>`POST .../reject` | **Done:** extraction, verification against reply, diff, apply (`ai/merger.py`) | store proposals, versions         | diff view in Evolution |
 | **Milestone planner**  | `POST /api/briefs/{id}/plan` (generate), `GET` (read)                                                                                                                                             | task proposal, graph validation, blocked status         | persist per version               | plan view              |
 | **Conflict detection** | `GET /api/briefs/{id}/conflicts`                                                                                                                                                                  | contradictions vs feasibility warnings, two quotes each | cache by version                  | side-by-side quotes    |
 | **Freeze and share**   | `POST /api/briefs/{id}/freeze`, `POST /api/briefs/{id}/shares`, `DELETE /api/shares/{token}`, `GET /api/shared/{token}`                                                                           | none                                                    | SHA-256 baseline, expiring tokens | freeze and share UI    |
+
+### Reply Merger Shapes (AI-implemented in `ai/schemas.py`)
+
+- `ReplyRequest`: `{ "reply_text": "..." }` (trimmed, 1 to 5,000 chars).
+- `MessageSource`: `{ "id": "reply_1", "raw_text": "...", "normalization": NormalizationReport | null, "received_at": datetime | null }`.
+- `ProposedChange`: `{ "id": "chg_1", "change_type": "added" | "resolved" | "updated" | "reopened", "target_item_id": "u1" | null, "before": Item | null, "after": Item, "match_exact": true }`. `after.verified` is always `true` and `after.source_id` equals `message.id`.
+- `ScoreDiff`: `{ "score_before", "score_after", "score_delta", "risk_before", "risk_after", "open_decisions_before", "open_decisions_after" }`.
+- `MergeProposal`: `{ "message": MessageSource, "changes": ProposedChange[], "unverified_claims": Item[], "score_diff": ScoreDiff, "verification_proof": VerificationProof, "proposed_questions": ExtractedQuestion[] }`.
+- `ApplyMergeRequest`: `{ "approved_change_ids": ["chg_1", ...] }`. Empty list leaves the brief unchanged.
 
 Cross-cutting decisions to agree:
 
 1. **Versioning.** `Brief.version: int`, bumped by every PATCH and every applied merge. Mutating calls send `If-Match: <version>`; a stale one gets `409 VERSION_CONFLICT` with the current brief.
 2. **Idempotency.** `Idempotency-Key: <uuid>` on `POST /api/analyze` and the reply endpoint, so a retry never creates a second brief or a second Gemini call.
 3. **CORS.** Add `If-Match` and `Idempotency-Key` to `allow_headers`, and expose the version header, or the browser will block these calls.
-4. **Message sources.** `raw_text` stays the original message (nothing breaks). Replies are stored as `messages[]`; an `Item` gets an optional `source_id` so its quote and offsets can point into a reply.
+4. **Message sources.** `raw_text` stays the original message (nothing breaks). Replies are stored as `messages[]`; an `Item` carries `source_id` (`null` for `raw_text`, or `MessageSource.id` for a reply) so its quote and offsets point into the right text.
 5. **Approval gate.** A merge proposal is never applied automatically. Statements that are still vague stay `unclear`, even in a reply.
 6. **Read-only share pages** never expose `session_id`, and need no `X-Session-Id`.

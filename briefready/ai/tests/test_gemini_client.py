@@ -13,7 +13,7 @@ from google.genai import errors as genai_errors
 
 from ai import config, gemini_client
 from ai.errors import AIBadResponseError, AIUnavailableError
-from ai.schemas import ExtractionResult
+from ai.schemas import ExtractionResult, ReplyExtractionResult
 
 GOOD_JSON = ExtractionResult(items=[], questions=[]).model_dump_json()
 
@@ -161,3 +161,11 @@ def test_missing_api_key_is_reported_cleanly(monkeypatch):
     monkeypatch.setattr(gemini_client, "_client", None)
     with pytest.raises(AIUnavailableError):
         asyncio.run(gemini_client.extract_items("s", "u"))
+
+
+def test_extract_merge_changes_uses_reply_schema():
+    good_merge = ReplyExtractionResult(changes=[], questions=[]).model_dump_json()
+    client = make_client(reply(text=good_merge))
+    out = asyncio.run(gemini_client.extract_merge_changes("sys", "usr", client=client, sleep=_no_sleep))
+    assert isinstance(out, ReplyExtractionResult)
+    assert client.aio.models.calls[0]["config"].response_schema is ReplyExtractionResult

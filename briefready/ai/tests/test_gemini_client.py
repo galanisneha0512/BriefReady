@@ -13,7 +13,7 @@ from google.genai import errors as genai_errors
 
 from ai import config, gemini_client
 from ai.errors import AIBadResponseError, AIUnavailableError
-from ai.schemas import ExtractionResult, PlanExtractionResult, ReplyExtractionResult
+from ai.schemas import ConflictExtractionResult, ExtractionResult, PlanExtractionResult, ReplyExtractionResult
 
 GOOD_JSON = ExtractionResult(items=[], questions=[]).model_dump_json()
 
@@ -177,3 +177,11 @@ def test_extract_plan_tasks_uses_plan_schema():
     out = asyncio.run(gemini_client.extract_plan_tasks("sys", "usr", client=client, sleep=_no_sleep))
     assert isinstance(out, PlanExtractionResult)
     assert client.aio.models.calls[0]["config"].response_schema is PlanExtractionResult
+
+
+def test_extract_conflicts_uses_conflict_schema():
+    good_conflicts = ConflictExtractionResult(conflicts=[]).model_dump_json()
+    client = make_client(reply(text=good_conflicts))
+    out = asyncio.run(gemini_client.extract_conflicts("sys", "usr", client=client, sleep=_no_sleep))
+    assert isinstance(out, ConflictExtractionResult)
+    assert client.aio.models.calls[0]["config"].response_schema is ConflictExtractionResult

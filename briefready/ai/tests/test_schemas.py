@@ -11,10 +11,12 @@ from pydantic import ValidationError
 
 from ai.schemas import (
     TO_BE_CONFIRMED, AnalysisResult, AnalyzeRequest, ApplyMergeRequest, BriefField, Category,
-    ChangeType, ExtractionResult, Item, ItemStatus, MergeProposal, MessageSource, Milestone,
-    MilestonePhase, NormalizationReport, PlanExtractionResult, PlanSummary, PlanTask, Polarity,
-    ProjectPlan, ProjectType, ProposedChange, Readiness, ReplyExtractionResult, ReplyRequest,
-    RiskLevel, ScoreDiff, TaskOwner, VerificationProof,
+    ChangeType, Conflict, ConflictExtractionResult, ConflictKind, ConflictQuote, ConflictReport,
+    ConflictSeverity, ConflictSource, ConflictSummary, ExtractionResult, Item, ItemStatus,
+    MergeProposal, MessageSource, Milestone, MilestonePhase, NormalizationReport,
+    PlanExtractionResult, PlanSummary, PlanTask, Polarity, ProjectPlan, ProjectType,
+    ProposedChange, Readiness, ReplyExtractionResult, ReplyRequest, RiskLevel, ScoreDiff,
+    TaskOwner, VerificationProof,
 )
 
 RAW = "Need a logo ASAP"
@@ -259,4 +261,43 @@ def test_project_plan_rejects_cycles_broken_refs_untraced_builders_and_blocked_m
             milestones=[_sample_milestone(["cp_content", "bt_1"], blocked_count=1)],
             tasks=[cp, bt],
             summary=PlanSummary(total_tasks=2, builder_tasks=1, client_prerequisites=1, ready_tasks=1, blocked_tasks=1),
+        )
+
+
+# ---------- Round 3, Improvement 3: conflict detection schemas ---------------------------------
+
+def test_conflict_models_enforce_two_distinct_verified_quotes_and_summary():
+    assert "conflicts" in ConflictExtractionResult.model_json_schema()["properties"]
+
+    qa = ConflictQuote(exact_quote="pay online", start=0, end=10, verified=True)
+    qb = ConflictQuote(exact_quote="no online payment", start=20, end=37, verified=True)
+
+    # Unverified quote rejected
+    with pytest.raises(ValidationError):
+        ConflictQuote(exact_quote="pay online", start=0, end=10, verified=False)
+
+    # Identical span on both sides rejected
+    with pytest.raises(ValidationError):
+        Conflict(
+            id="cf_1", kind=ConflictKind.CONTRADICTION, severity=ConflictSeverity.HIGH,
+            title="Bad self-conflict", explanation="Same span",
+            quote_a=qa, quote_b=qa.model_copy(), source=ConflictSource.AI,
+        )
+
+    cf = Conflict(
+        id="cf_1", kind=ConflictKind.CONTRADICTION, severity=ConflictSeverity.HIGH,
+        title="Payment contradiction", explanation="Contradictory payment terms.",
+        quote_a=qa, quote_b=qb, source=ConflictSource.AI,
+    )
+    report = ConflictReport(
+        conflicts=[cf],
+        summary=ConflictSummary(total=1, contradictions=1, feasibility_warnings=0, rule_detected=0, ai_detected=1),
+    )
+    assert report.summary.contradictions == 1
+
+    # Mismatched summary rejected
+    with pytest.raises(ValidationError):
+        ConflictReport(
+            conflicts=[cf],
+            summary=ConflictSummary(total=1, contradictions=0, feasibility_warnings=1, rule_detected=0, ai_detected=1),
         )

@@ -25,6 +25,7 @@ from collections.abc import Awaitable, Callable
 
 from ai.errors import InputTooLongError, InvalidInputError
 from ai.brief_builder import build_brief
+from ai.conflicts import detect_conflicts, detect_rule_conflicts, validate_conflict_report
 from ai.gemini_client import extract_items
 from ai.merger import apply_merge, propose_merge
 from ai.normalizer import normalize_with_report

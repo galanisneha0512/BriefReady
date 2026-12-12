@@ -10,8 +10,10 @@ import pytest
 from pydantic import ValidationError
 
 from ai.schemas import (
-    TO_BE_CONFIRMED, AnalysisResult, AnalyzeRequest, BriefField, Category,
-    ExtractionResult, Item, ItemStatus, NormalizationReport, Polarity, ProjectType, Readiness, RiskLevel,
+    TO_BE_CONFIRMED, AnalysisResult, AnalyzeRequest, ApplyMergeRequest, BriefField, Category,
+    ChangeType, ExtractionResult, Item, ItemStatus, MergeProposal, MessageSource,
+    NormalizationReport, Polarity, ProjectType, ProposedChange, Readiness, ReplyExtractionResult,
+    ReplyRequest, RiskLevel, ScoreDiff, VerificationProof,
 )
 
 RAW = "Need a logo ASAP"
@@ -141,3 +143,52 @@ def test_analysis_result_accepts_a_normalisation_report():
     res = AnalysisResult(raw_text="hi", project_type=ProjectType.GENERAL, readiness=_readiness(),
                          normalization=NormalizationReport(changed=False))
     assert res.normalization.changed is False
+
+
+# ---------- Round 3, Improvement 1: message sources and merge proposal schemas ----------------
+
+def test_missing_item_cannot_carry_source_id():
+    with pytest.raises(ValidationError):
+        Item(id="m1", category=Category.BUDGET, label="Budget", status=ItemStatus.MISSING, source_id="reply_1")
+
+
+def test_analysis_result_rejects_unknown_source_id():
+    bad = Item(id="c1", category=Category.TIMELINE, label="Launch / delivery date",
+               status=ItemStatus.CONFIRMED, exact_quote="by 20 Nov", start=0, end=9,
+               source_id="reply_99", verified=True)
+    with pytest.raises(ValidationError):
+        AnalysisResult(raw_text=RAW, project_type=ProjectType.GENERAL,
+                       readiness=_readiness(), confirmed_items=[bad])
+
+
+def test_analysis_result_accepts_item_pointing_to_known_message_source():
+    msg = MessageSource(id="reply_1", raw_text="Launch by 20 Nov.")
+    ok = Item(id="c1", category=Category.TIMELINE, label="Launch / delivery date",
+              status=ItemStatus.CONFIRMED, exact_quote="by 20 Nov", start=7, end=16,
+              source_id="reply_1", verified=True)
+    res = AnalysisResult(raw_text=RAW, project_type=ProjectType.GENERAL,
+                         readiness=_readiness(), confirmed_items=[ok], messages=[msg])
+    assert res.messages[0].id == "reply_1" and res.confirmed_items[0].source_id == "reply_1"
+
+
+def test_proposed_change_and_score_diff_enforce_invariants():
+    after = Item(id="u1", category=Category.TIMELINE, label="Launch / delivery date",
+                 status=ItemStatus.CONFIRMED, exact_quote="20 Nov", start=0, end=6,
+                 source_id="reply_1", verified=True)
+    before = Item(id="u1", category=Category.TIMELINE, label="Launch / delivery date",
+                  status=ItemStatus.UNCLEAR, exact_quote="ASAP", start=12, end=16, verified=True)
+    chg = ProposedChange(id="chg_1", change_type=ChangeType.RESOLVED, target_item_id="u1",
+                         before=before, after=after)
+    assert chg.change_type == ChangeType.RESOLVED
+
+    with pytest.raises(ValidationError):
+        ScoreDiff(score_before=30, score_after=50, score_delta=10,
+                  risk_before=RiskLevel.HIGH, risk_after=RiskLevel.MEDIUM,
+                  open_decisions_before=5, open_decisions_after=4)
+
+    with pytest.raises(ValidationError):
+        ReplyRequest(reply_text="   ")
+
+    req = ApplyMergeRequest(approved_change_ids=["chg_1"])
+    assert req.approved_change_ids == ["chg_1"]
+    assert "changes" in ReplyExtractionResult.model_json_schema()["properties"]

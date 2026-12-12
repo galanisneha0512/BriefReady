@@ -23,11 +23,11 @@ import re
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from ai import config
 from ai.errors import AIBadResponseError, AIError, AIUnavailableError
-from ai.schemas import ExtractionResult
+from ai.schemas import ExtractionResult, ReplyExtractionResult
 
 logger = logging.getLogger(__name__)
 
@@ -51,12 +51,15 @@ def _get_client() -> genai.Client:
     return _client
 
 
-def _build_config(system_prompt: str) -> types.GenerateContentConfig:
+def _build_config(
+    system_prompt: str,
+    response_schema: type[BaseModel] = ExtractionResult,
+) -> types.GenerateContentConfig:
     """Everything that controls HOW Gemini answers."""
     kwargs = dict(
         system_instruction=system_prompt,
         response_mime_type="application/json",     # "answer with JSON only"
-        response_schema=ExtractionResult,          # ...in exactly this shape (Gemini enforces the structure)
+        response_schema=response_schema,           # ...in exactly this shape (Gemini enforces the structure)
     )
     # Replaces the old "temperature 0.0" (current models ignore temperature). Skipped if blank.
     if config.THINKING_LEVEL:
@@ -67,20 +70,20 @@ def _build_config(system_prompt: str) -> types.GenerateContentConfig:
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
 
-def _parse(response) -> ExtractionResult:
+def _parse(response, schema_cls: type[BaseModel] = ExtractionResult):
     """
-    Turn a Gemini response into an ExtractionResult, or raise (ValidationError / ValueError)
+    Turn a Gemini response into the target Pydantic schema, or raise (ValidationError / ValueError)
     so the caller can retry. Our own Pydantic validation is the final judge of the shape.
     """
     parsed = getattr(response, "parsed", None)       # the SDK pre-parses when it can
-    if isinstance(parsed, ExtractionResult):
+    if isinstance(parsed, schema_cls):
         return parsed
 
     text = getattr(response, "text", None)
     if not text or not text.strip():
         raise ValueError("empty response (blocked, truncated or no candidates)")
     # Belt and braces: strip ```json fences in case the model added them despite the JSON mime type.
-    return ExtractionResult.model_validate_json(_FENCE_RE.sub("", text.strip()))
+    return schema_cls.model_validate_json(_FENCE_RE.sub("", text.strip()))
 
 
 def _log_usage(response, attempt: int) -> None:
@@ -96,16 +99,17 @@ def _log_usage(response, attempt: int) -> None:
         )
 
 
-async def extract_items(
+async def _generate_structured(
     system_prompt: str,
     user_prompt: str,
+    response_schema: type[BaseModel],
     *,
     client=None,                # tests inject a fake; production uses the shared real client
     sleep=asyncio.sleep,        # tests inject a no-op so retries do not actually wait
-) -> ExtractionResult:
-    """Call Gemini (with retries) and return the validated extraction. Raises only AIError subclasses."""
+):
+    """Call Gemini (with retries) and return a validated Pydantic model. Raises only AIError subclasses."""
     client = client or _get_client()
-    gen_config = _build_config(system_prompt)
+    gen_config = _build_config(system_prompt, response_schema=response_schema)
 
     last_error: AIError = AIBadResponseError()
     attempts = config.MAX_RETRIES + 1
@@ -119,7 +123,7 @@ async def extract_items(
                 ),
                 timeout=config.REQUEST_TIMEOUT_SECONDS + 5,
             )
-            result = _parse(response)
+            result = _parse(response, schema_cls=response_schema)
             _log_usage(response, attempt)
             return result
 
@@ -154,3 +158,29 @@ async def extract_items(
             await sleep(BACKOFF_BASE_SECONDS * 2 ** (attempt - 1))
 
     raise last_error
+
+
+async def extract_items(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    client=None,
+    sleep=asyncio.sleep,
+) -> ExtractionResult:
+    """Call Gemini for initial audit extraction."""
+    return await _generate_structured(
+        system_prompt, user_prompt, ExtractionResult, client=client, sleep=sleep,
+    )
+
+
+async def extract_merge_changes(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    client=None,
+    sleep=asyncio.sleep,
+) -> ReplyExtractionResult:
+    """Call Gemini to propose changes from a follow-up client reply."""
+    return await _generate_structured(
+        system_prompt, user_prompt, ReplyExtractionResult, client=client, sleep=sleep,
+    )

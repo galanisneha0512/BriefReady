@@ -140,7 +140,12 @@ def _label(item: ExtractedItem) -> str:
     return item.label.strip() or "Untitled item"
 
 
-def verify_items(raw_text: str, extracted: list[ExtractedItem]) -> VerificationResult:
+def verify_items(
+    raw_text: str,
+    extracted: list[ExtractedItem],
+    *,
+    source_id: str | None = None,
+) -> VerificationResult:
     """
     Check every item Gemini returned against `raw_text`.
 
@@ -184,14 +189,14 @@ def verify_items(raw_text: str, extracted: list[ExtractedItem]) -> VerificationR
     for n, (ex, m) in enumerate(confirmed_found, start=1):
         result.confirmed.append(Item(
             id=f"c{n}", category=ex.category, label=_label(ex), status=ItemStatus.CONFIRMED,
-            exact_quote=m.text, start=m.start, end=m.end, verified=True, reason=ex.reason,
-            polarity=ex.polarity,
+            exact_quote=m.text, start=m.start, end=m.end, source_id=source_id,
+            verified=True, reason=ex.reason, polarity=ex.polarity,
         ))
     for n, (ex, m) in enumerate(unclear_found, start=1):
         result.unclear.append(Item(
             id=f"u{n}", category=ex.category, label=_label(ex), status=ItemStatus.UNCLEAR,
-            exact_quote=m.text, start=m.start, end=m.end, verified=True, reason=ex.reason,
-            polarity=ex.polarity,
+            exact_quote=m.text, start=m.start, end=m.end, source_id=source_id,
+            verified=True, reason=ex.reason, polarity=ex.polarity,
         ))
     for n, ex in enumerate(missing_src, start=1):
         result.missing.append(Item(
@@ -201,7 +206,7 @@ def verify_items(raw_text: str, extracted: list[ExtractedItem]) -> VerificationR
     for n, ex in enumerate(unverified_src, start=1):
         result.unverified.append(Item(
             id=f"x{n}", category=ex.category, label=_label(ex), status=ex.status,
-            exact_quote=(ex.exact_quote or None), verified=False,
+            exact_quote=(ex.exact_quote or None), source_id=source_id, verified=False,
             reason=REASON_QUOTE_NOT_FOUND if (ex.exact_quote or "").strip() else REASON_NO_QUOTE,
             polarity=ex.polarity,
         ))

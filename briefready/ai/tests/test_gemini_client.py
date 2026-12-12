@@ -13,7 +13,7 @@ from google.genai import errors as genai_errors
 
 from ai import config, gemini_client
 from ai.errors import AIBadResponseError, AIUnavailableError
-from ai.schemas import ExtractionResult, ReplyExtractionResult
+from ai.schemas import ExtractionResult, PlanExtractionResult, ReplyExtractionResult
 
 GOOD_JSON = ExtractionResult(items=[], questions=[]).model_dump_json()
 
@@ -169,3 +169,11 @@ def test_extract_merge_changes_uses_reply_schema():
     out = asyncio.run(gemini_client.extract_merge_changes("sys", "usr", client=client, sleep=_no_sleep))
     assert isinstance(out, ReplyExtractionResult)
     assert client.aio.models.calls[0]["config"].response_schema is ReplyExtractionResult
+
+
+def test_extract_plan_tasks_uses_plan_schema():
+    good_plan = PlanExtractionResult(tasks=[]).model_dump_json()
+    client = make_client(reply(text=good_plan))
+    out = asyncio.run(gemini_client.extract_plan_tasks("sys", "usr", client=client, sleep=_no_sleep))
+    assert isinstance(out, PlanExtractionResult)
+    assert client.aio.models.calls[0]["config"].response_schema is PlanExtractionResult

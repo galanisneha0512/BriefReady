@@ -27,7 +27,7 @@ from pydantic import BaseModel, ValidationError
 
 from ai import config
 from ai.errors import AIBadResponseError, AIError, AIUnavailableError
-from ai.schemas import ExtractionResult, ReplyExtractionResult
+from ai.schemas import ExtractionResult, PlanExtractionResult, ReplyExtractionResult
 
 logger = logging.getLogger(__name__)
 
@@ -183,4 +183,17 @@ async def extract_merge_changes(
     """Call Gemini to propose changes from a follow-up client reply."""
     return await _generate_structured(
         system_prompt, user_prompt, ReplyExtractionResult, client=client, sleep=sleep,
+    )
+
+
+async def extract_plan_tasks(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    client=None,
+    sleep=asyncio.sleep,
+) -> PlanExtractionResult:
+    """Call Gemini to propose builder tasks from confirmed brief items."""
+    return await _generate_structured(
+        system_prompt, user_prompt, PlanExtractionResult, client=client, sleep=sleep,
     )

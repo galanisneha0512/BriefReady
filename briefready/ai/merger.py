@@ -22,7 +22,7 @@ Workflow (two explicit phases so nothing changes without user approval):
 import logging
 from collections.abc import Awaitable, Callable
 
-from ai.brief_builder import build_brief
+from ai.brief_builder import build_brief, is_manually_resolved, norm_label
 from ai.errors import InputTooLongError, InvalidInputError
 from ai.gemini_client import extract_merge_changes
 from ai.normalizer import normalize_with_report
@@ -58,36 +58,13 @@ logger = logging.getLogger(__name__)
 # Same pattern as pipeline.Extractor: tests pass a fake so no API key is required.
 MergeExtractor = Callable[[str, str], Awaitable[ReplyExtractionResult]]
 
-# Matches backend/app/services/readiness_service.py so preserved manual edits keep the same credit.
-_UNRESOLVED_VALUES = {
-    "",
-    "to be confirmed",
-    "tbc",
-    "tbd",
-    "unknown",
-    "not sure",
-    "not decided",
-    "pending",
-    "to be decided",
-    "yet to be decided",
-    "yet to be confirmed",
-    "unsure",
-    "-",
-    "?",
-}
-
 
 def _norm_label(label: str) -> str:
-    return " ".join(label.lower().split())
+    return norm_label(label)
 
 
 def _is_manually_resolved(field: BriefField) -> bool:
-    value = " ".join(field.value.casefold().split()).rstrip(".!?").strip()
-    return (
-        field.edited
-        and field.status != ItemStatus.CONFIRMED
-        and value not in _UNRESOLVED_VALUES
-    )
+    return is_manually_resolved(field)
 
 
 def _next_item_id(status: ItemStatus, used_ids: set[str]) -> str:

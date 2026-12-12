@@ -190,7 +190,7 @@ Shapes owned by the AI module are added to `ai/schemas.py` and documented here a
 | Feature                | Endpoints                                                                                                                                                                                         | AI (Sneha)                                              | Backend (Kajol)                   | Frontend               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------- | ---------------------- |
 | **Reply merger**       | `POST /api/briefs/{id}/replies` returns a merge **proposal**, changes nothing<br>`POST /api/briefs/{id}/replies/{proposal_id}/apply` with `{ "approved_change_ids": [...] }`<br>`POST .../reject` | **Done:** extraction, verification against reply, diff, apply (`ai/merger.py`) | store proposals, versions         | diff view in Evolution |
-| **Milestone planner**  | `POST /api/briefs/{id}/plan` (generate), `GET` (read)                                                                                                                                             | task proposal, graph validation, blocked status         | persist per version               | plan view              |
+| **Milestone planner**  | `POST /api/briefs/{id}/plan` (generate), `GET` (read)                                                                                                                                             | **Done:** task proposal, graph validation, rule-based prerequisites, blocked status (`ai/planner.py`) | persist per version               | plan view              |
 | **Conflict detection** | `GET /api/briefs/{id}/conflicts`                                                                                                                                                                  | contradictions vs feasibility warnings, two quotes each | cache by version                  | side-by-side quotes    |
 | **Freeze and share**   | `POST /api/briefs/{id}/freeze`, `POST /api/briefs/{id}/shares`, `DELETE /api/shares/{token}`, `GET /api/shared/{token}`                                                                           | none                                                    | SHA-256 baseline, expiring tokens | freeze and share UI    |
 
@@ -202,6 +202,13 @@ Shapes owned by the AI module are added to `ai/schemas.py` and documented here a
 - `ScoreDiff`: `{ "score_before", "score_after", "score_delta", "risk_before", "risk_after", "open_decisions_before", "open_decisions_after" }`.
 - `MergeProposal`: `{ "message": MessageSource, "changes": ProposedChange[], "unverified_claims": Item[], "score_diff": ScoreDiff, "verification_proof": VerificationProof, "proposed_questions": ExtractedQuestion[] }`.
 - `ApplyMergeRequest`: `{ "approved_change_ids": ["chg_1", ...] }`. Empty list leaves the brief unchanged.
+
+### Milestone Planner Shapes (AI-implemented in `ai/schemas.py`)
+
+- `PlanTask`: `{ "id", "title", "description", "owner": "builder" | "client", "phase": "kickoff" | "design_content" | "build" | "launch", "milestone_id", "source_item_ids": string[], "depends_on": string[], "blocked_by_item_ids": string[], "blocked": bool, "blocker_reason": string | null }`.
+- `Milestone`: `{ "id", "title", "phase", "order", "task_ids": string[], "blocked": bool, "ready_count": int, "blocked_count": int }`.
+- `PlanSummary`: `{ "total_tasks", "builder_tasks", "client_prerequisites", "ready_tasks", "blocked_tasks", "dropped_untraced_tasks" }`.
+- `ProjectPlan`: `{ "milestones": Milestone[], "tasks": PlanTask[], "summary": PlanSummary }`. Guaranteed acyclic DAG with no broken references, every `builder` task traced to verified confirmed (included) items, and `blocked` propagated from open decisions and upstream tasks.
 
 Cross-cutting decisions to agree:
 

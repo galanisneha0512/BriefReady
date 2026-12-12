@@ -27,9 +27,42 @@ from ai.verifier import VerificationResult
 # (Budget, dates and hosting are decisions, not deliverables.)
 CHECKLIST_CATEGORIES = {Category.DELIVERABLES, Category.FUNCTIONAL_SCOPE}
 
+# Matches backend/app/services/readiness_service.py so human-entered values keep credit.
+_UNRESOLVED_VALUES = {
+    "",
+    "to be confirmed",
+    "tbc",
+    "tbd",
+    "unknown",
+    "not sure",
+    "not decided",
+    "pending",
+    "to be decided",
+    "yet to be decided",
+    "yet to be confirmed",
+    "unsure",
+    "-",
+    "?",
+}
+
+
+def norm_label(label: str) -> str:
+    """Normalize an item or decision label for case/whitespace-insensitive matching."""
+    return " ".join(label.lower().split())
+
+
+def is_manually_resolved(field: BriefField) -> bool:
+    """Return True if a human replaced a non-confirmed field's placeholder with a real answer."""
+    value = " ".join(field.value.casefold().split()).rstrip(".!?").strip()
+    return (
+        field.edited
+        and field.status != ItemStatus.CONFIRMED
+        and value not in _UNRESOLVED_VALUES
+    )
+
 
 def _norm(label: str) -> str:
-    return " ".join(label.lower().split())
+    return norm_label(label)
 
 
 def _slug(label: str) -> str:

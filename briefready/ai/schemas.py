@@ -98,6 +98,20 @@ class ChangeType(str, Enum):
     REOPENED = "reopened" # a previously confirmed decision became unclear again
 
 
+class TaskOwner(str, Enum):
+    """Who owns a task in the project plan."""
+    BUILDER = "builder"   # work executed by the freelancer / team
+    CLIENT = "client"     # prerequisite the client must supply or sign off on
+
+
+class MilestonePhase(str, Enum):
+    """Ordered delivery phases used to group plan tasks into milestones."""
+    KICKOFF = "kickoff"
+    DESIGN_CONTENT = "design_content"
+    BUILD = "build"
+    LAUNCH = "launch"
+
+
 # ============================================================================
 # LAYER 1 - WHAT GEMINI RETURNS  (lenient; verified later by verifier.py)
 # ============================================================================
@@ -221,6 +235,48 @@ class ReplyExtractionResult(BaseModel):
 
     changes: list[ExtractedMergeChange]
     questions: list[ExtractedQuestion] = Field(default_factory=list)
+
+
+class ExtractedPlanTask(BaseModel):
+    """One builder task proposed by Gemini from confirmed brief items."""
+
+    id: str = Field(description="Short temporary task id such as 't1', 't2'.")
+    title: str = Field(description="Short imperative task title, at most 10 words.")
+    description: str | None = Field(
+        default=None,
+        description="One concise sentence explaining what the builder will deliver.",
+    )
+    phase: MilestonePhase = Field(
+        default=MilestonePhase.BUILD,
+        description="Which milestone phase this task belongs to: kickoff, design_content, build, or launch.",
+    )
+    source_item_ids: list[str] = Field(
+        default_factory=list,
+        description=(
+            "IDs of the CONFIRMED (included) brief items that justify this task (e.g. ['c1', 'c3']). "
+            "Never reference missing, unclear, excluded, or invented IDs."
+        ),
+    )
+    depends_on: list[str] = Field(
+        default_factory=list,
+        description=(
+            "IDs of prerequisite tasks (other Gemini task ids like 't1', or client prerequisite ids "
+            "listed in the prompt like 'cp_content') that must finish before this task starts."
+        ),
+    )
+    blocked_by_item_ids: list[str] = Field(
+        default_factory=list,
+        description=(
+            "IDs of open (unclear or missing) brief items whose decision is required before this "
+            "task can start (e.g. ['u2', 'm4']). Empty list if none."
+        ),
+    )
+
+
+class PlanExtractionResult(BaseModel):
+    """The complete JSON object Gemini must return when proposing builder tasks."""
+
+    tasks: list[ExtractedPlanTask]
 
 
 # ============================================================================
@@ -528,3 +584,132 @@ class ReplyRequest(BaseModel):
 class ApplyMergeRequest(BaseModel):
     """Body of POST /api/briefs/{id}/replies/{proposal_id}/apply."""
     approved_change_ids: list[str] = Field(default_factory=list)
+
+
+# ----------------------------------------------------------------------------
+# Round 3, Improvement 2: Milestone and blocker planner models
+# ----------------------------------------------------------------------------
+
+class PlanTask(BaseModel):
+    """One validated task in the milestone and blocker plan."""
+    id: str
+    title: str
+    description: str | None = None
+    owner: TaskOwner
+    phase: MilestonePhase
+    milestone_id: str
+    source_item_ids: list[str] = Field(default_factory=list)
+    depends_on: list[str] = Field(default_factory=list)
+    blocked_by_item_ids: list[str] = Field(default_factory=list)
+    blocked: bool = False
+    blocker_reason: str | None = None
+
+
+class Milestone(BaseModel):
+    """One ordered milestone phase grouping builder tasks and client prerequisites."""
+    id: str
+    title: str
+    phase: MilestonePhase
+    order: int = Field(ge=1)
+    task_ids: list[str] = Field(default_factory=list)
+    blocked: bool = False
+    ready_count: int = Field(ge=0)
+    blocked_count: int = Field(ge=0)
+
+
+class PlanSummary(BaseModel):
+    """High-level counts for the generated project plan."""
+    total_tasks: int = Field(ge=0)
+    builder_tasks: int = Field(ge=0)
+    client_prerequisites: int = Field(ge=0)
+    ready_tasks: int = Field(ge=0)
+    blocked_tasks: int = Field(ge=0)
+    dropped_untraced_tasks: int = Field(default=0, ge=0)
+
+
+class ProjectPlan(BaseModel):
+    """
+    Validated DAG of builder tasks and rule-based client prerequisites.
+    Validators below guarantee: no cycles, no broken references, every builder task traced
+    to confirmed items, and `blocked` accurately reflects open decisions and dependencies.
+    """
+    milestones: list[Milestone] = Field(default_factory=list)
+    tasks: list[PlanTask] = Field(default_factory=list)
+    summary: PlanSummary
+
+    @model_validator(mode="after")
+    def _enforce_plan_graph(self) -> "ProjectPlan":
+        task_by_id: dict[str, PlanTask] = {}
+        for t in self.tasks:
+            if t.id in task_by_id:
+                raise ValueError(f"duplicate task id '{t.id}'")
+            if t.owner == TaskOwner.BUILDER and not t.source_item_ids:
+                raise ValueError(f"{t.id}: builder task must trace to at least one confirmed item")
+            task_by_id[t.id] = t
+
+        milestone_ids = {m.id for m in self.milestones}
+        if len(milestone_ids) != len(self.milestones):
+            raise ValueError("milestones must have unique ids")
+
+        # Validate references (no broken depends_on or milestone_id).
+        dependents: dict[str, list[str]] = {tid: [] for tid in task_by_id}
+        in_degree: dict[str, int] = {tid: 0 for tid in task_by_id}
+        for t in self.tasks:
+            if t.milestone_id not in milestone_ids:
+                raise ValueError(f"{t.id}: unknown milestone_id '{t.milestone_id}'")
+            for dep in t.depends_on:
+                if dep == t.id:
+                    raise ValueError(f"{t.id}: task cannot depend on itself")
+                if dep not in task_by_id:
+                    raise ValueError(f"{t.id}: broken depends_on reference '{dep}'")
+                dependents[dep].append(t.id)
+                in_degree[t.id] += 1
+
+        # Cycle check via Kahn's topological sort.
+        queue = [tid for tid, deg in in_degree.items() if deg == 0]
+        visited = 0
+        while queue:
+            cur = queue.pop(0)
+            visited += 1
+            for nxt in dependents[cur]:
+                in_degree[nxt] -= 1
+                if in_degree[nxt] == 0:
+                    queue.append(nxt)
+        if visited != len(task_by_id):
+            raise ValueError("task dependency graph contains a cycle")
+
+        # Validate `blocked` flag matches open decisions + upstream dependencies.
+        for t in self.tasks:
+            expected_blocked = bool(t.blocked_by_item_ids) or any(
+                task_by_id[dep].blocked for dep in t.depends_on
+            )
+            if t.blocked != expected_blocked:
+                raise ValueError(f"{t.id}: blocked={t.blocked} does not match blockers/dependencies")
+
+        # Validate milestone task lists and counts.
+        for m in self.milestones:
+            for tid in m.task_ids:
+                if tid not in task_by_id:
+                    raise ValueError(f"{m.id}: unknown task_id '{tid}'")
+            m_tasks = [task_by_id[tid] for tid in m.task_ids]
+            exp_blocked_count = sum(1 for t in m_tasks if t.blocked)
+            exp_ready_count = len(m_tasks) - exp_blocked_count
+            if m.blocked_count != exp_blocked_count or m.ready_count != exp_ready_count:
+                raise ValueError(f"{m.id}: milestone counts do not match its tasks")
+            if m.blocked != (exp_blocked_count > 0):
+                raise ValueError(f"{m.id}: milestone blocked flag does not match its tasks")
+
+        # Validate summary counts.
+        exp_builder = sum(1 for t in self.tasks if t.owner == TaskOwner.BUILDER)
+        exp_client = sum(1 for t in self.tasks if t.owner == TaskOwner.CLIENT)
+        exp_blocked = sum(1 for t in self.tasks if t.blocked)
+        exp_ready = len(self.tasks) - exp_blocked
+        if (
+            self.summary.total_tasks != len(self.tasks)
+            or self.summary.builder_tasks != exp_builder
+            or self.summary.client_prerequisites != exp_client
+            or self.summary.blocked_tasks != exp_blocked
+            or self.summary.ready_tasks != exp_ready
+        ):
+            raise ValueError("summary counts do not match tasks")
+        return self

@@ -1,7 +1,7 @@
 from typing import Annotated
 from datetime import datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel
 
 from ai.schemas import ProjectType
@@ -94,14 +94,40 @@ async def update_saved_brief(
     brief_id: str,
     payload: BriefUpdate,
     session_id: Annotated[str, Depends(get_session_id)],
+    response: Response,
+    if_match: Annotated[
+        str | None, Header(alias="If-Match")
+    ] = None,
 ) -> Brief:
     """Save user edits while preserving previous versions."""
 
-    brief = await update_brief(
-        brief_id,
-        session_id,
-        payload,
-    )
+    expected_version = None
+
+    if if_match is not None:
+        value = if_match.strip().strip('"')
+
+        try:
+            expected_version = int(value)
+            if expected_version < 1:
+                raise ValueError
+        except ValueError:
+            raise APIError(
+                status_code=422,
+                code="INVALID_VERSION",
+                message="If-Match must contain a positive version number.",
+            )
+
+    if expected_version is None:
+        brief = await update_brief(
+            brief_id, session_id, payload
+        )
+    else:
+        brief = await update_brief(
+            brief_id,
+            session_id,
+            payload,
+            expected_version=expected_version,
+        )
 
     if brief is None:
         raise APIError(
@@ -110,6 +136,7 @@ async def update_saved_brief(
             message="Brief not found.",
         )
 
+    response.headers["ETag"] = f'"{brief.version}"'
     return brief
 
 

@@ -191,7 +191,7 @@ Shapes owned by the AI module are added to `ai/schemas.py` and documented here a
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------- | ---------------------- |
 | **Reply merger**       | `POST /api/briefs/{id}/replies` returns a merge **proposal**, changes nothing<br>`POST /api/briefs/{id}/replies/{proposal_id}/apply` with `{ "approved_change_ids": [...] }`<br>`POST .../reject` | **Done:** extraction, verification against reply, diff, apply (`ai/merger.py`) | store proposals, versions         | diff view in Evolution |
 | **Milestone planner**  | `POST /api/briefs/{id}/plan` (generate), `GET` (read)                                                                                                                                             | **Done:** task proposal, graph validation, rule-based prerequisites, blocked status (`ai/planner.py`) | persist per version               | plan view              |
-| **Conflict detection** | `GET /api/briefs/{id}/conflicts`                                                                                                                                                                  | contradictions vs feasibility warnings, two quotes each | cache by version                  | side-by-side quotes    |
+| **Conflict detection** | `GET /api/briefs/{id}/conflicts`                                                                                                                                                                  | **Done:** contradictions vs feasibility warnings, two verified quotes each, rule pass for dates/amounts (`ai/conflicts.py`) | cache by version                  | side-by-side quotes    |
 | **Freeze and share**   | `POST /api/briefs/{id}/freeze`, `POST /api/briefs/{id}/shares`, `DELETE /api/shares/{token}`, `GET /api/shared/{token}`                                                                           | none                                                    | SHA-256 baseline, expiring tokens | freeze and share UI    |
 
 ### Reply Merger Shapes (AI-implemented in `ai/schemas.py`)
@@ -209,6 +209,13 @@ Shapes owned by the AI module are added to `ai/schemas.py` and documented here a
 - `Milestone`: `{ "id", "title", "phase", "order", "task_ids": string[], "blocked": bool, "ready_count": int, "blocked_count": int }`.
 - `PlanSummary`: `{ "total_tasks", "builder_tasks", "client_prerequisites", "ready_tasks", "blocked_tasks", "dropped_untraced_tasks" }`.
 - `ProjectPlan`: `{ "milestones": Milestone[], "tasks": PlanTask[], "summary": PlanSummary }`. Guaranteed acyclic DAG with no broken references, every `builder` task traced to verified confirmed (included) items, and `blocked` propagated from open decisions and upstream tasks.
+
+### Conflict Detection Shapes (AI-implemented in `ai/schemas.py`)
+
+- `ConflictQuote`: `{ "exact_quote", "start", "end", "source_id": string | null, "item_id": string | null, "verified": true }`.
+- `Conflict`: `{ "id", "kind": "contradiction" | "feasibility_warning", "severity": "high" | "medium" | "low", "title", "explanation", "quote_a": ConflictQuote, "quote_b": ConflictQuote, "source": "rule" | "ai" }`.
+- `ConflictSummary`: `{ "total", "contradictions", "feasibility_warnings", "rule_detected", "ai_detected", "dropped_unverified" }`.
+- `ConflictReport`: `{ "conflicts": Conflict[], "summary": ConflictSummary }`. Every conflict carries two distinct verified quotes pointing into `Brief.raw_text` (`source_id: null`) or `Brief.messages[]`.
 
 Cross-cutting decisions to agree:
 

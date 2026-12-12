@@ -112,6 +112,25 @@ class MilestonePhase(str, Enum):
     LAUNCH = "launch"
 
 
+class ConflictKind(str, Enum):
+    """Two distinct kinds of issues surfaced by conflict detection."""
+    CONTRADICTION = "contradiction"               # direct opposition ("no online payment" vs "pay online")
+    FEASIBILITY_WARNING = "feasibility_warning"   # unrealistic scope vs timeline/budget ("custom app" vs "2 days")
+
+
+class ConflictSeverity(str, Enum):
+    """How strongly a conflict affects quoting and delivery."""
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class ConflictSource(str, Enum):
+    """Whether a conflict was caught by deterministic rules or Gemini semantic analysis."""
+    RULE = "rule"
+    AI = "ai"
+
+
 # ============================================================================
 # LAYER 1 - WHAT GEMINI RETURNS  (lenient; verified later by verifier.py)
 # ============================================================================
@@ -277,6 +296,42 @@ class PlanExtractionResult(BaseModel):
     """The complete JSON object Gemini must return when proposing builder tasks."""
 
     tasks: list[ExtractedPlanTask]
+
+
+class ExtractedConflict(BaseModel):
+    """One contradiction or feasibility warning proposed by Gemini with two supporting quotes."""
+
+    kind: ConflictKind = Field(
+        description=(
+            "contradiction = two statements directly oppose each other; "
+            "feasibility_warning = scope/complexity clashes with timeline or budget."
+        )
+    )
+    severity: ConflictSeverity = Field(default=ConflictSeverity.MEDIUM)
+    title: str = Field(description="Short title, 3 to 10 words.")
+    explanation: str = Field(
+        description="One or two neutral sentences explaining the contradiction or delivery risk."
+    )
+    quote_a: str = Field(
+        description="First supporting phrase COPIED CHARACTER FOR CHARACTER from the client messages."
+    )
+    quote_a_source_id: str | None = Field(
+        default=None,
+        description="null if quote_a is from the initial message, or the reply source_id (e.g. 'reply_1').",
+    )
+    quote_b: str = Field(
+        description="Second supporting phrase COPIED CHARACTER FOR CHARACTER from the client messages."
+    )
+    quote_b_source_id: str | None = Field(
+        default=None,
+        description="null if quote_b is from the initial message, or the reply source_id (e.g. 'reply_1').",
+    )
+
+
+class ConflictExtractionResult(BaseModel):
+    """The complete JSON object Gemini must return for conflict detection."""
+
+    conflicts: list[ExtractedConflict]
 
 
 # ============================================================================
@@ -712,4 +767,91 @@ class ProjectPlan(BaseModel):
             or self.summary.ready_tasks != exp_ready
         ):
             raise ValueError("summary counts do not match tasks")
+        return self
+
+
+# ----------------------------------------------------------------------------
+# Round 3, Improvement 3: Conflict detection models (AI side)
+# ----------------------------------------------------------------------------
+
+class ConflictQuote(BaseModel):
+    """One verified side-by-side quote belonging to a detected conflict."""
+    exact_quote: str
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    source_id: str | None = None
+    item_id: str | None = None
+    verified: bool = True
+
+    @model_validator(mode="after")
+    def _enforce_verified_quote(self) -> "ConflictQuote":
+        if not self.verified:
+            raise ValueError("conflict quote must be verified")
+        if not self.exact_quote:
+            raise ValueError("conflict quote must be non-empty")
+        if self.end <= self.start:
+            raise ValueError("conflict quote must have valid start/end offsets")
+        return self
+
+
+class Conflict(BaseModel):
+    """One verified contradiction or feasibility warning with two side-by-side quotes."""
+    id: str
+    kind: ConflictKind
+    severity: ConflictSeverity
+    title: str
+    explanation: str
+    quote_a: ConflictQuote
+    quote_b: ConflictQuote
+    source: ConflictSource
+
+    @model_validator(mode="after")
+    def _distinct_quotes(self) -> "Conflict":
+        if (
+            self.quote_a.source_id == self.quote_b.source_id
+            and self.quote_a.start == self.quote_b.start
+            and self.quote_a.end == self.quote_b.end
+        ):
+            raise ValueError(f"{self.id}: quote_a and quote_b cannot point to the exact same span")
+        return self
+
+
+class ConflictSummary(BaseModel):
+    """Counts across contradictions, feasibility warnings, and detection sources."""
+    total: int = Field(ge=0)
+    contradictions: int = Field(ge=0)
+    feasibility_warnings: int = Field(ge=0)
+    rule_detected: int = Field(ge=0)
+    ai_detected: int = Field(ge=0)
+    dropped_unverified: int = Field(default=0, ge=0)
+
+
+class ConflictReport(BaseModel):
+    """
+    Output of ai.conflicts.detect_conflicts().
+    Every entry carries two verified quotes (from Brief.raw_text or Brief.messages[]).
+    """
+    conflicts: list[Conflict] = Field(default_factory=list)
+    summary: ConflictSummary
+
+    @model_validator(mode="after")
+    def _enforce_summary(self) -> "ConflictReport":
+        seen: set[str] = set()
+        for cf in self.conflicts:
+            if cf.id in seen:
+                raise ValueError(f"duplicate conflict id '{cf.id}'")
+            seen.add(cf.id)
+
+        exp_contra = sum(1 for c in self.conflicts if c.kind == ConflictKind.CONTRADICTION)
+        exp_feas = sum(1 for c in self.conflicts if c.kind == ConflictKind.FEASIBILITY_WARNING)
+        exp_rule = sum(1 for c in self.conflicts if c.source == ConflictSource.RULE)
+        exp_ai = sum(1 for c in self.conflicts if c.source == ConflictSource.AI)
+        if (
+            self.summary.total != len(self.conflicts)
+            or self.summary.contradictions != exp_contra
+            or self.summary.feasibility_warnings != exp_feas
+            or self.summary.rule_detected != exp_rule
+            or self.summary.ai_detected != exp_ai
+        ):
+            raise ValueError("conflict summary counts do not match conflicts")
         return self

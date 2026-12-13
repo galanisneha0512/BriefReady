@@ -54,7 +54,7 @@ function ProjectInsightsContent({ id, onNotify }) {
 
   const cachedBrief = briefsById[id] || null;
   const [brief, setBrief] = useState(cachedBrief);
-  const [loadingBrief, setLoadingBrief] = useState(!cachedBrief);
+  const [loadingBrief, setLoadingBrief] = useState(true);
   const [briefError, setBriefError] = useState(null);
 
   const [activeSection, setActiveSection] = useState(
@@ -71,8 +71,9 @@ function ProjectInsightsContent({ id, onNotify }) {
   }, [id, setActiveBriefId]);
 
   useEffect(() => {
-    if (cachedBrief) return;
     let active = true;
+    setLoadingBrief(true);
+    setBriefError(null);
     fetchBrief(id)
       .then((data) => {
         if (!active) return;
@@ -89,7 +90,7 @@ function ProjectInsightsContent({ id, onNotify }) {
     return () => {
       active = false;
     };
-  }, [id, cachedBrief, fetchBrief, cacheBrief]);
+  }, [id, fetchBrief, cacheBrief]);
 
   const version = brief?.version || 1;
   const versionKey = `${id}:${version}`;
@@ -99,7 +100,7 @@ function ProjectInsightsContent({ id, onNotify }) {
 
   // Fetch cached/new conflicts once per (briefId, version)
   useEffect(() => {
-    if (!brief || conflictsReport || conflictsError) return;
+    if (loadingBrief || !brief || conflictsReport || conflictsError) return;
     let active = true;
     fetchConflicts(brief.id, brief)
       .then((report) => {
@@ -113,7 +114,7 @@ function ProjectInsightsContent({ id, onNotify }) {
     return () => {
       active = false;
     };
-  }, [brief, conflictsReport, conflictsError, fetchConflicts, cacheConflicts]);
+  }, [loadingBrief, brief, conflictsReport, conflictsError, fetchConflicts, cacheConflicts]);
 
   // Check if a persisted plan already exists for (briefId, version) without invoking Gemini
   useEffect(() => {

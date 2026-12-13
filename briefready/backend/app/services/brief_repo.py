@@ -175,6 +175,11 @@ async def update_brief(
         "checklist": "$checklist",
         "readiness": "$readiness",
         "version": {"$ifNull": ["$version", 1]},
+        "analysis_snapshot": {
+            "$literal": AnalysisResult.model_validate(
+                current.model_dump()
+            ).model_dump(mode="json")
+        },
     }
 
     update_pipeline = [
@@ -235,3 +240,87 @@ async def delete_brief(
     )
 
     return result.deleted_count == 1
+
+async def restore_brief_revision(
+    brief_id: str,
+    session_id: str,
+    target_version: int,
+    expected_version: int,
+) -> Brief | None:
+    """Restore a historical scope as a new working version."""
+
+    current = await get_brief(brief_id, session_id)
+
+    if current is None:
+        return None
+
+    if current.version != expected_version:
+        raise version_conflict(current)
+
+    target = next(
+        (
+            revision
+            for revision in current.revisions
+            if revision.version == target_version
+        ),
+        None,
+    )
+
+    if target is None:
+        raise APIError(
+            status_code=404,
+            code="REVISION_NOT_FOUND",
+            message="The requested revision does not exist.",
+        )
+
+    if target.analysis_snapshot is None:
+        raise APIError(
+            status_code=409,
+            code="REVISION_SNAPSHOT_UNAVAILABLE",
+            message=(
+                "This older revision contains only partial data "
+                "and cannot be fully restored."
+            ),
+        )
+
+    # Preserve the current state before restoring.
+    current_snapshot = AnalysisResult.model_validate(
+        current.model_dump()
+    ).model_dump(mode="json")
+
+    revision = {
+        "saved_at": datetime.now(timezone.utc),
+        "version": current.version,
+        "editable_brief": current_snapshot["editable_brief"],
+        "checklist": current_snapshot["checklist"],
+        "readiness": current_snapshot["readiness"],
+        "analysis_snapshot": current_snapshot,
+    }
+
+    changes = target.analysis_snapshot.model_dump(mode="json")
+    changes["version"] = current.version + 1
+
+    query = {
+        "_id": ObjectId(brief_id),
+        "session_id": session_id,
+        **version_query(current.version),
+    }
+
+    document = await get_briefs_collection().find_one_and_update(
+        query,
+        {
+            "$set": changes,
+            "$push": {"revisions": revision},
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+
+    if document is None:
+        latest = await get_brief(brief_id, session_id)
+
+        if latest is None:
+            return None
+
+        raise version_conflict(latest)
+
+    return _document_to_brief(document)

@@ -111,6 +111,20 @@ export async function updateBrief(briefId, patch, version = null) {
   });
 }
 
+export async function restoreBriefRevision(
+  briefId,
+  targetVersion,
+  currentVersion
+) {
+  return request(
+    `/api/briefs/${encodeURIComponent(briefId)}/revisions/${encodeURIComponent(targetVersion)}/restore`,
+    {
+      method: 'POST',
+      headers: versionHeaders(currentVersion),
+    }
+  );
+}
+
 export async function deleteBrief(briefId) {
   return request(`/api/briefs/${encodeURIComponent(briefId)}`, { method: 'DELETE' });
 }

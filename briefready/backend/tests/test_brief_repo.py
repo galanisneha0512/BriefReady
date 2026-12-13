@@ -352,6 +352,11 @@ def test_update_brief(sample_analysis, session_id):
                     "checklist": "$checklist",
                     "readiness": "$readiness",
                     "version": {"$ifNull": ["$version", 1]},
+                    "analysis_snapshot": {
+                        "$literal": AnalysisResult.model_validate(
+                            original
+                        ).model_dump(mode="json")
+                    },
                 }
             ]
         ]

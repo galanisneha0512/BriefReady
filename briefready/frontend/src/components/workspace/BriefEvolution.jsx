@@ -332,12 +332,19 @@ export function BriefEvolution({
                 {onRestoreRevision && (
                   <button
                     type="button"
-                    disabled={isSaving}
+                    disabled={isSaving || !ver.snapshotToRestore?.analysis_snapshot || !ver.snapshotToRestore?.version}
+                    title={
+                      ver.snapshotToRestore?.analysis_snapshot && ver.snapshotToRestore?.version
+                        ? 'Restore this scope as a new version'
+                        : 'Full snapshot unavailable for this older revision'
+                    }
                     onClick={() => onRestoreRevision(ver.snapshotToRestore)}
                     className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-1 cursor-pointer hover:scale-[1.03] transition-transform"
                   >
                     <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                    Restore prior
+                    {ver.snapshotToRestore?.analysis_snapshot && ver.snapshotToRestore?.version
+                      ? 'Restore prior'
+                      : 'Snapshot unavailable'}
                   </button>
                 )}
               </div>

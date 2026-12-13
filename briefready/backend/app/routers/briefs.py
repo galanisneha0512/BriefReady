@@ -160,3 +160,66 @@ async def delete_saved_brief(
         )
 
     return Response(status_code=204)
+
+from backend.app.services.brief_repo import restore_brief_revision
+
+
+@router.post(
+    "/{brief_id}/revisions/{target_version}/restore",
+    response_model=Brief,
+)
+async def restore_saved_revision(
+    brief_id: str,
+    target_version: int,
+    session_id: Annotated[str, Depends(get_session_id)],
+    response: Response,
+    if_match: Annotated[
+        str | None, Header(alias="If-Match")
+    ] = None,
+) -> Brief:
+    """Restore a historical snapshot as a new brief version."""
+
+    if target_version < 1:
+        raise APIError(
+            status_code=422,
+            code="INVALID_VERSION",
+            message="Target version must be positive.",
+        )
+
+    if if_match is None:
+        raise APIError(
+            status_code=428,
+            code="VERSION_REQUIRED",
+            message="If-Match is required to restore a revision.",
+        )
+
+    try:
+        expected_version = int(if_match.strip().strip('"'))
+
+        if expected_version < 1:
+            raise ValueError
+
+    except ValueError:
+        raise APIError(
+            status_code=422,
+            code="INVALID_VERSION",
+            message="If-Match must contain a positive version number.",
+        )
+
+    brief = await restore_brief_revision(
+        brief_id=brief_id,
+        session_id=session_id,
+        target_version=target_version,
+        expected_version=expected_version,
+    )
+
+    if brief is None:
+        raise APIError(
+            status_code=404,
+            code="NOT_FOUND",
+            message="Brief not found.",
+        )
+
+    response.headers["ETag"] = f'"{brief.version}"'
+
+    return brief

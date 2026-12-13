@@ -16,6 +16,7 @@ import {
   rejectReplyProposal as apiRejectReply,
   revokeShareLink as apiRevokeShareLink,
   updateBrief as apiUpdateBrief,
+  restoreBriefRevision as apiRestoreRevision,
   deleteLocalDemoBrief,
   getLocalDemoBrief,
   isDemoId,
@@ -37,6 +38,30 @@ import { computeLiveReadiness, getBriefTitle } from '../utils/highlight';
 /**
  * Hook encapsulating API calls + seamless Demo Mode persistence for BriefReady.
  */
+function createAnalysisSnapshot(brief) {
+  const keys = [
+    'raw_text',
+    'project_type',
+    'readiness',
+    'normalization',
+    'verification_proof',
+    'confirmed_items',
+    'unclear_items',
+    'missing_items',
+    'unverified_items',
+    'editable_brief',
+    'checklist',
+    'client_questions',
+    'messages',
+  ];
+
+  return structuredClone(
+    Object.fromEntries(
+      keys.map((key) => [key, brief[key]])
+    )
+  );
+}
+
 export function useAnalysis() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -98,6 +123,7 @@ export function useAnalysis() {
             editable_brief: currentBrief?.editable_brief || {},
             checklist: currentBrief?.checklist || [],
             readiness: currentBrief?.readiness || null,
+            analysis_snapshot: createAnalysisSnapshot(currentBrief),
           },
         ],
       };
@@ -109,6 +135,48 @@ export function useAnalysis() {
     }
     return apiUpdateBrief(briefId, patch, currentBrief?.version ?? null);
   }, []);
+
+  const restoreRevision = useCallback(
+    async (briefId, revision, currentBrief) => {
+      if (!revision?.analysis_snapshot || !revision?.version) {
+        throw new ApiClientError(
+          409,
+          'REVISION_SNAPSHOT_UNAVAILABLE',
+          'This older revision does not contain a complete snapshot.'
+        );
+      }
+
+      if (isDemoId(briefId, currentBrief)) {
+        const snapshot = createAnalysisSnapshot(currentBrief);
+
+        const restored = {
+          ...currentBrief,
+          ...structuredClone(revision.analysis_snapshot),
+          version: (currentBrief.version || 1) + 1,
+          revisions: [
+            ...(currentBrief.revisions || []),
+            {
+              saved_at: new Date().toISOString(),
+              version: currentBrief.version || 1,
+              editable_brief: snapshot.editable_brief,
+              checklist: snapshot.checklist,
+              readiness: snapshot.readiness,
+              analysis_snapshot: snapshot,
+            },
+          ],
+        };
+
+        return saveLocalDemoBrief(restored);
+      }
+
+      return apiRestoreRevision(
+        briefId,
+        revision.version,
+        currentBrief.version || 1
+      );
+    },
+    []
+  );
 
   const fetchHistory = useCallback(async () => {
     setLoading(true);
@@ -263,6 +331,7 @@ export function useAnalysis() {
     analyze,
     fetchBrief,
     patchBrief,
+    restoreRevision,
     fetchHistory,
     removeBrief,
     submitReplyProposal,

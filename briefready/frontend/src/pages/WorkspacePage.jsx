@@ -64,6 +64,7 @@ function WorkspaceContent({ id, onNotify }) {
   const {
     fetchBrief,
     patchBrief,
+    restoreRevision,
     submitReplyProposal,
     approveReplyProposal,
     dismissReplyProposal,
@@ -73,10 +74,10 @@ function WorkspaceContent({ id, onNotify }) {
   } = useAnalysis();
 
   const navBrief = location.state?.brief?.id === id ? location.state.brief : null;
-  const cachedBrief = navBrief || briefsById[id] || null;
+  const cachedBrief = briefsById[id] || navBrief || null;
 
   const [brief, setBrief] = useState(cachedBrief);
-  const [loading, setLoading] = useState(!cachedBrief);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [versionConflictMsg, setVersionConflictMsg] = useState(null);
@@ -117,16 +118,12 @@ function WorkspaceContent({ id, onNotify }) {
 
   useEffect(() => {
     setActiveBriefId(id);
-    if (navBrief) {
-      cacheBrief(navBrief);
-    }
-  }, [id, navBrief, setActiveBriefId, cacheBrief]);
+  }, [id, setActiveBriefId]);
 
   useEffect(() => {
-    if (cachedBrief) {
-      return;
-    }
     let active = true;
+    setLoading(true);
+    setError(null);
     fetchBrief(id)
       .then((data) => {
         if (!active) return;
@@ -146,7 +143,7 @@ function WorkspaceContent({ id, onNotify }) {
     return () => {
       active = false;
     };
-  }, [id, cachedBrief, fetchBrief, cacheBrief, initialFocusItemId, initialFocusQuote]);
+  }, [id, fetchBrief, cacheBrief, initialFocusItemId, initialFocusQuote]);
 
   // Scroll to deep-linked quote or item when arriving from Project Insights
   useEffect(() => {
@@ -360,17 +357,17 @@ function WorkspaceContent({ id, onNotify }) {
     if (!brief || !rev) return;
     setIsSaving(true);
     try {
-      const updated = await patchBrief(
+      const updated = await restoreRevision(
         brief.id,
-        {
-          editable_brief: rev.editable_brief,
-          checklist: rev.checklist,
-        },
+        rev,
         brief
       );
       applyUpdatedBrief(updated);
+      setPendingProposal(null);
+      setLastMergedVersion(null);
+      setReplyError(null);
       setRevisionsOpen(false);
-      onNotify?.('Revision restored');
+      onNotify?.(`Scope restored as version ${updated.version}`);
     } catch (err) {
       if (!(await handleVersionConflict(err))) {
         onNotify?.(err?.message || 'Could not restore revision');
@@ -856,12 +853,19 @@ function WorkspaceContent({ id, onNotify }) {
                       </span>
                       <button
                         type="button"
-                        disabled={isSaving}
+                        disabled={isSaving || !rev.analysis_snapshot || !rev.version}
+                        title={
+                          rev.analysis_snapshot && rev.version
+                            ? 'Restore this scope as a new version'
+                            : 'Full snapshot unavailable for this older revision'
+                        }
                         onClick={() => handleRestoreRevision(rev)}
                         className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-1 cursor-pointer hover:scale-[1.03] transition-transform"
                       >
                         <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                        Restore
+                        {rev.analysis_snapshot && rev.version
+                          ? 'Restore'
+                          : 'Snapshot unavailable'}
                       </button>
                     </div>
 

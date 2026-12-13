@@ -179,7 +179,7 @@ function WorkspaceContent({ id, onNotify }) {
 
   const handleVersionConflict = useCallback(
     async (err) => {
-      if (err?.code !== 'VERSION_CONFLICT' && err?.status !== 409) return false;
+      if (err?.code !== 'VERSION_CONFLICT') return false;
       const latest = err?.details?.current_brief;
       if (latest) {
         invalidateVersionCaches(latest.id, brief?.version || 1);
@@ -403,7 +403,11 @@ function WorkspaceContent({ id, onNotify }) {
       onNotify?.('Reply analyzed \u00b7 review diff before applying');
       return true;
     } catch (err) {
-      if (err?.status && err.status >= 400) {
+      if (
+        err?.status >= 400 &&
+        err?.status < 500 &&
+        err?.code !== 'REQUEST_IN_PROGRESS'
+      ) {
         replyIdempotencyRef.current = { signature: null, key: null };
       }
       if (!(await handleVersionConflict(err))) {

@@ -95,8 +95,12 @@ _PREREQUISITE_RULES: tuple[_PrerequisiteRule, ...] = (
     ),
     _PrerequisiteRule(
         id="cp_payments",
-        title="Set up payment method or gateway access",
-        description="Confirm payment workflow and share merchant/UPI gateway credentials if needed.",
+        title="Confirm customer enquiry or payment workflow",
+        description=(
+            "Confirm the requested customer contact, enquiry, or payment "
+            "workflow and provide only the access required by the agreed scope. "
+            "Do not assume online payments or a payment gateway is required."
+        ),
         phase=MilestonePhase.BUILD,
         labels=("Payments and enquiries",),
         project_types=(ProjectType.WEBSITE,),

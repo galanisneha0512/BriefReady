@@ -155,8 +155,12 @@ export function HomePage({ onNotify }) {
         navigate(`/workspace/${encodeURIComponent(brief.id)}`, { state: { brief } });
       }
     } catch (err) {
-      if (err?.status && err.status >= 400) {
-        // Server persisted a failed idempotency outcome; use a fresh UUID on the next retry.
+      if (
+        err?.status >= 400 &&
+        err?.status < 500 &&
+        err?.code !== 'REQUEST_IN_PROGRESS'
+      ) {
+        // Retain the request key when the outcome is uncertain.
         idempotencyRef.current = { signature: null, key: null };
       }
       if (err?.name !== 'AbortError') {

@@ -144,6 +144,22 @@ async def get_shared_brief(token: str) -> FrozenBrief:
             message="This share link is invalid, expired or revoked.",
         )
 
+    # A deleted working brief must not remain publicly accessible.
+    try:
+        await require_brief(
+            share["brief_id"],
+            share["session_id"],
+        )
+    except APIError as exc:
+        if exc.status_code != 404:
+            raise
+
+        raise APIError(
+            status_code=404,
+            code="SHARE_UNAVAILABLE",
+            message="The shared brief is unavailable.",
+        ) from exc
+
     document = await get_frozen_collection().find_one({
         "_id": share["frozen_document_id"],
         "session_id": share["session_id"],

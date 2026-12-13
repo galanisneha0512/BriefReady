@@ -1,4 +1,3 @@
-import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -6,7 +5,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from backend.app.gemini_diagnostic import run_gemini_diagnostic
 from backend.app.config import settings
 from backend.app.db import connect_db, close_db
 from backend.app.errors import (
@@ -30,9 +28,6 @@ async def lifespan(app: FastAPI):
     await connect_db()
 
     try:
-        if os.getenv("RENDER") == "true":
-            await run_gemini_diagnostic()
-
         yield
     finally:
         await close_db()

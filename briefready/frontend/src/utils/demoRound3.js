@@ -490,18 +490,47 @@ export function buildDemoPlan(brief) {
 export function buildDemoConflicts(brief) {
   const conflicts = [];
   const raw = brief?.raw_text || '';
-  const lower = raw.toLowerCase();
+  const allMessagesText = [
+    raw,
+    ...(brief?.messages || []).map((m) => m.raw_text || ''),
+  ]
+    .join('\n')
+    .toLowerCase();
+
+  const { resolvedItemIds } = getResolvedEditTracking(brief);
+  const stillOpenUnclear = (brief?.unclear_items || []).filter(
+    (i) => !resolvedItemIds.has(i.id)
+  );
+  const stillOpenMissing = (brief?.missing_items || []).filter(
+    (i) => !resolvedItemIds.has(i.id)
+  );
+  const stillOpenAll = [...stillOpenUnclear, ...stillOpenMissing];
+
+  const timelineStillOpen = stillOpenAll.some((i) => i.category === 'timeline');
+  const budgetStillOpen = stillOpenAll.some((i) => i.category === 'budget');
+  const scopeMethodResolvedToEnquiry =
+    allMessagesText.includes('whatsapp enquiry') ||
+    allMessagesText.includes('enquiry form');
 
   // Check classic fast-timeline vs heavy-scope feasibility cue
   const fastSpan = findCodePointSpan(raw, /\b(?:\d-day\s+job|asap|how fast|urgent|2\s*days?)\b/i);
   const scopeItem = (brief?.confirmed_items || []).find(
     (i) => i.category === 'functional_scope' && i.verified
   );
-  const budgetUnclear = (brief?.unclear_items || []).find(
+  const budgetUnclear = stillOpenUnclear.find(
     (i) => (i.category === 'budget' || i.category === 'timeline') && i.verified
   );
 
-  if (fastSpan && scopeItem && (lower.includes('e-commerce') || lower.includes('order') || lower.includes('tracking'))) {
+  // Only flag initial urgent-order clash if timeline/budget/order workflow haven't already been clarified cleanly
+  const isStrictUrgentDayRush = /\b(?:\d-day\s+job|2\s*days?)\b/i.test(raw);
+  if (
+    fastSpan &&
+    scopeItem &&
+    (allMessagesText.includes('e-commerce') ||
+      allMessagesText.includes('order') ||
+      allMessagesText.includes('tracking')) &&
+    (isStrictUrgentDayRush || timelineStillOpen || budgetStillOpen || !scopeMethodResolvedToEnquiry)
+  ) {
     conflicts.push({
       id: 'cf_demo_1',
       kind: 'feasibility_warning',

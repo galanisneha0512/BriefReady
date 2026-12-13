@@ -130,6 +130,10 @@ function AppShell() {
       <Routes>
         <Route path="/" element={<HomePage onNotify={showPill} />} />
         <Route
+          path="/workspace"
+          element={<WorkspacePage onNotify={showPill} />}
+        />
+        <Route
           path="/workspace/:id"
           element={<WorkspacePage onNotify={showPill} />}
         />

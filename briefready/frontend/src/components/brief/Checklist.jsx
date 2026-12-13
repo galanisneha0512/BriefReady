@@ -54,17 +54,17 @@ export function Checklist({ items = [], onToggle, onAddItem, onInspectItem }) {
           {items.map((item) => (
             <div
               key={item.id}
-              className="flex items-center justify-between gap-3 p-2 sm:p-3 rounded-md hover:bg-light-surface-muted/70 dark:hover:bg-dark-surface-muted/70 transition-colors"
+              className="flex items-start sm:items-center justify-between gap-3 p-2 sm:p-3 rounded-md hover:bg-light-surface-muted/70 dark:hover:bg-dark-surface-muted/70 transition-colors"
             >
-              <label className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+              <label className="flex items-start sm:items-center gap-3 flex-1 min-w-0 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={Boolean(item.done)}
                   onChange={() => onToggle(item.id)}
-                  className="w-4 h-4 rounded accent-light-primary dark:accent-dark-primary shrink-0 cursor-pointer"
+                  className="w-4 h-4 mt-1 sm:mt-0 rounded accent-light-primary dark:accent-dark-primary shrink-0 cursor-pointer"
                 />
                 <span
-                  className={`text-body-md text-light-on-surface dark:text-dark-on-surface ${
+                  className={`text-body-md text-light-on-surface dark:text-dark-on-surface break-words leading-snug ${
                     item.done ? 'line-through opacity-60' : ''
                   }`}
                 >

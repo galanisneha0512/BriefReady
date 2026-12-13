@@ -97,8 +97,8 @@ export function SplitPane({
         </div>
       </section>
 
-      {/* Mobile Segmented Control + Plain-English Step Hint (< md) */}
-      <div className="md:hidden mb-4 sticky top-20 z-20 flex flex-col gap-1.5">
+      {/* Mobile Segmented Control + Plain-English Step Hint (< md — non-sticky so scrolling content never overlaps) */}
+      <div className="md:hidden mb-4 flex flex-col gap-2">
         <div
           className="liquid-glass solid-navigation rounded-full p-1 grid grid-cols-5 gap-0.5"
           role="tablist"
@@ -137,7 +137,7 @@ export function SplitPane({
             );
           })}
         </div>
-        <p className="px-3 text-xs text-center text-light-on-surface-muted dark:text-dark-on-surface-muted">
+        <p className="px-3 py-1 rounded-full bg-light-surface-muted/85 dark:bg-dark-surface-muted/85 text-xs text-center text-light-on-surface-muted dark:text-dark-on-surface-muted">
           {MOBILE_TAB_HELP[mobileTab] || ''}
         </p>
       </div>

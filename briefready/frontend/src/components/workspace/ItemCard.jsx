@@ -15,14 +15,14 @@ export function ItemCard({ item, isSelected, isUnverified = false, onSelect, car
         ref={cardRef}
         className="bg-light-surface dark:bg-dark-surface border border-dashed border-unverified rounded-lg p-4 fade-slide-up"
       >
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
             <ShieldAlert className="w-4 h-4 text-unverified shrink-0" aria-hidden="true" />
-            <h3 className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface">
+            <h3 className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface break-words">
               {item.label} &middot; Could not be verified
             </h3>
           </div>
-          <span className="px-2 py-1 rounded-full bg-unverified-tint dark:bg-dark-surface-muted text-unverified text-label-sm whitespace-nowrap">
+          <span className="px-2 py-1 rounded-full bg-unverified-tint dark:bg-dark-surface-muted text-unverified text-label-sm whitespace-nowrap shrink-0">
             Guardrail flag
           </span>
         </div>
@@ -48,14 +48,14 @@ export function ItemCard({ item, isSelected, isUnverified = false, onSelect, car
           isSelected ? 'ring-2 ring-light-primary dark:ring-dark-primary' : ''
         }`}
       >
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
             <CircleDashed className="w-4 h-4 text-missing shrink-0" aria-hidden="true" />
-            <h3 className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface">
+            <h3 className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface break-words">
               {item.label}
             </h3>
           </div>
-          <span className="px-2 py-1 rounded-full bg-missing-tint dark:bg-dark-surface-muted text-missing-text dark:text-missing-highlight text-label-sm whitespace-nowrap">
+          <span className="px-2 py-1 rounded-full bg-missing-tint dark:bg-dark-surface-muted text-missing-text dark:text-missing-highlight text-label-sm whitespace-nowrap shrink-0">
             To be confirmed
           </span>
         </div>
@@ -83,14 +83,14 @@ export function ItemCard({ item, isSelected, isUnverified = false, onSelect, car
         isConfirmed ? 'border-l-confirmed-text' : 'border-l-unclear'
       } ${isSelected ? 'ring-2 ring-light-primary dark:ring-dark-primary' : ''}`}
     >
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           {isConfirmed ? (
             <CheckCircle2 className="w-4 h-4 text-confirmed-text shrink-0" aria-hidden="true" />
           ) : (
             <HelpCircle className="w-4 h-4 text-unclear shrink-0" aria-hidden="true" />
           )}
-          <h3 className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface">
+          <h3 className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface break-words">
             {item.label}
           </h3>
           {item.polarity === 'excluded' && (
@@ -99,7 +99,7 @@ export function ItemCard({ item, isSelected, isUnverified = false, onSelect, car
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {item.source_id && (
             <span className="px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint text-label-sm whitespace-nowrap font-mono">
               {item.source_id}
@@ -113,14 +113,14 @@ export function ItemCard({ item, isSelected, isUnverified = false, onSelect, car
 
       {item.exact_quote && (
         <div
-          className={`flex items-center justify-between gap-2 rounded-md px-3 py-2 ${
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 ${
             isConfirmed
               ? 'bg-confirmed-tint dark:bg-dark-surface-muted'
               : 'bg-unclear-tint dark:bg-dark-surface-muted mb-2'
           }`}
         >
           <code
-            className={`font-mono text-mono-sm ${
+            className={`font-mono text-mono-sm min-w-0 break-words ${
               isConfirmed
                 ? 'text-confirmed dark:text-confirmed-highlight'
                 : 'text-unclear dark:text-unclear-highlight'
@@ -129,7 +129,7 @@ export function ItemCard({ item, isSelected, isUnverified = false, onSelect, car
             &ldquo;{item.exact_quote}&rdquo;
           </code>
           <span
-            className={`text-label-sm whitespace-nowrap ${
+            className={`text-label-sm whitespace-nowrap shrink-0 ${
               isConfirmed
                 ? 'text-confirmed dark:text-confirmed-highlight'
                 : 'text-unclear dark:text-unclear-highlight'

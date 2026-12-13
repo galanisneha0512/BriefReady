@@ -148,7 +148,7 @@ export function SourcePane({
   return (
     <div className="flex flex-col gap-4">
       <div className="bg-light-paper dark:bg-dark-paper border border-light-outline dark:border-dark-outline rounded-lg overflow-hidden shadow-md">
-        <div className="px-4 sm:px-6 py-3 border-b border-light-outline dark:border-dark-outline flex items-center justify-between gap-2">
+        <div className="px-4 sm:px-6 py-3 border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
             <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Client&apos;s message &middot; Normalised &amp; read-only</span>
@@ -270,7 +270,7 @@ export function SourcePane({
                   : 'not in message'}
               </span>
             </div>
-            <p className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface">
+            <p className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface break-words">
               {selectedEvidence.label}
             </p>
             {selectedEvidence.reason && (

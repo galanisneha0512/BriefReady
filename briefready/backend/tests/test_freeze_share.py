@@ -187,3 +187,47 @@ def test_successful_share_revocation():
         assert "revoked_at" in update["$set"]
 
     asyncio.run(run())
+
+
+def test_deleted_brief_share_is_unavailable():
+
+    async def run():
+        collection = AsyncMock()
+
+        collection.find_one.return_value = {
+            "brief_id": "deleted-brief",
+            "session_id": "owner-session",
+            "freeze_id": "test-freeze",
+            "frozen_document_id": "frozen-document",
+        }
+
+        with patch(
+            "backend.app.services.share_service.get_shares_collection",
+            return_value=collection,
+        ), patch(
+            "backend.app.services.share_service.require_brief",
+            new=AsyncMock(
+                side_effect=APIError(
+                    status_code=404,
+                    code="NOT_FOUND",
+                    message="Brief not found.",
+                )
+            ),
+        ) as lookup, patch(
+            "backend.app.services.share_service.get_frozen_collection"
+        ) as frozen:
+
+            with pytest.raises(APIError) as exc:
+                await get_shared_brief("valid-test-token")
+
+            assert exc.value.status_code == 404
+            assert exc.value.code == "SHARE_UNAVAILABLE"
+
+            lookup.assert_awaited_once_with(
+                "deleted-brief",
+                "owner-session",
+            )
+
+            frozen.assert_not_called()
+
+    asyncio.run(run())

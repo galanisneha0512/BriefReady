@@ -4,7 +4,7 @@ const SESSION_KEY = 'briefready_session_id';
 const THEME_KEY = 'briefready_theme';
 const REDUCE_GLASS_KEY = 'briefready_reduce_glass';
 
-function generateUuid() {
+export function generateUuid() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }

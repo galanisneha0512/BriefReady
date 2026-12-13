@@ -4,8 +4,11 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FileEdit,
+  GitFork,
   Lock,
   MessageSquareMore,
+  MessageSquarePlus,
+  Scale,
   SearchCheck,
   ShieldCheck,
   Users,
@@ -14,6 +17,7 @@ import { checkHealth, saveLocalDemoBrief } from '../api/client';
 import { ErrorMessage } from '../components/common/ErrorMessage';
 import { RequestInput } from '../components/input/RequestInput';
 import { useAnalysis } from '../hooks/useAnalysis';
+import { generateUuid } from '../hooks/useSession';
 import { SAMPLE_MESSAGES, buildDemoBriefForText } from '../mocks/samples';
 
 const ANALYZE_STEPS = [
@@ -43,6 +47,27 @@ const DELIVERED_OUTPUTS = [
     Icon: MessageSquareMore,
     title: 'Client questions (P1\u2013P5)',
     desc: 'Prioritised plain-English questions ready for 1-click WhatsApp, email, or copy.',
+  },
+];
+
+const ROUND_THREE_WORKFLOW = [
+  {
+    Icon: MessageSquarePlus,
+    step: 'Step 2 \u00b7 Client Reply Merger',
+    title: 'Merge follow-up replies (v1 \u2192 v2)',
+    desc: 'Paste the client\u2019s WhatsApp or email reply later. BriefReady extracts verified answers, resolves gaps, and logs every version diff.',
+  },
+  {
+    Icon: Scale,
+    step: 'Step 3 \u00b7 Project Insights',
+    title: 'Detect conflicts & build blockers',
+    desc: 'Catch opposing scope/budget/timeline promises side by side and separate Start Now work from [Blocked] tasks waiting on client assets.',
+  },
+  {
+    Icon: GitFork,
+    step: 'Step 4 \u00b7 Sign-Off & Handoff',
+    title: 'Freeze SHA-256 baseline & share',
+    desc: 'Lock confirmed requirements into an immutable snapshot with a verifiable SHA-256 hash and revocable read-only client share link.',
   },
 ];
 
@@ -86,6 +111,7 @@ export function HomePage({ onNotify }) {
   const [apiHealthy, setApiHealthy] = useState(null);
   const abortRef = useRef(null);
   const errorBannerRef = useRef(null);
+  const idempotencyRef = useRef({ signature: null, key: null });
 
   useEffect(() => {
     let active = true;
@@ -111,17 +137,28 @@ export function HomePage({ onNotify }) {
     const controller = new AbortController();
     abortRef.current = controller;
 
+    const signature = `${selectedType}::${trimmedText}`;
+    if (idempotencyRef.current.signature !== signature || !idempotencyRef.current.key) {
+      idempotencyRef.current = { signature, key: generateUuid() };
+    }
+    const requestKey = idempotencyRef.current.key;
+
     const t1 = setTimeout(() => setActiveStep(1), 400);
     const t2 = setTimeout(() => setActiveStep(2), 950);
 
     try {
-      const brief = await analyze(trimmedText, selectedType, controller.signal);
+      const brief = await analyze(trimmedText, selectedType, controller.signal, requestKey);
       if (brief && brief.id) {
+        idempotencyRef.current = { signature: null, key: null };
         setActiveStep(3);
         onNotify?.('Brief verified & saved');
         navigate(`/workspace/${encodeURIComponent(brief.id)}`, { state: { brief } });
       }
     } catch (err) {
+      if (err?.status && err.status >= 400) {
+        // Server persisted a failed idempotency outcome; use a fresh UUID on the next retry.
+        idempotencyRef.current = { signature: null, key: null };
+      }
       if (err?.name !== 'AbortError') {
         setAnalyzeError(err);
       }
@@ -367,10 +404,10 @@ export function HomePage({ onNotify }) {
       {/* What 1 analysis delivers */}
       <section className="mb-12">
         <div className="mb-4">
-          <h2 className="font-headline text-headline-lg text-light-on-background dark:text-dark-on-background mb-1">
+          <h2 className="font-headline text-headline-md text-light-on-background dark:text-dark-on-background mb-1">
             What every audit delivers
           </h2>
-          <p className="text-body-lg text-light-on-surface-muted dark:text-dark-on-surface-muted max-w-2xl">
+          <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted max-w-2xl">
             One pasted client message produces four structured outputs in a side-by-side workspace
             &mdash; so you never quote on assumptions.
           </p>
@@ -381,7 +418,40 @@ export function HomePage({ onNotify }) {
               <span className="w-10 h-10 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-primary dark:text-dark-primary flex items-center justify-center">
                 <Icon className="w-5 h-5" aria-hidden="true" />
               </span>
-              <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                {title}
+              </h3>
+              <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                {desc}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Round 3 Full Lifecycle: Reply Merger -> Insights -> Freeze & Share */}
+      <section className="mb-12">
+        <div className="mb-4">
+          <h2 className="font-headline text-headline-md text-light-on-background dark:text-dark-on-background mb-1">
+            Stay protected from follow-up reply to final sign-off
+          </h2>
+          <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted max-w-2xl">
+            After the first audit, BriefReady helps you clarify open gaps, spot risky scope
+            clashes, and freeze a tamper-evident baseline before coding begins.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {ROUND_THREE_WORKFLOW.map(({ Icon, step, title, desc }) => (
+            <div key={title} className="liquid-glass interactive-card rounded-lg p-5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-9 h-9 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-primary dark:text-dark-primary flex items-center justify-center shrink-0">
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <span className="text-label-sm font-semibold text-light-primary dark:text-dark-primary">
+                  {step}
+                </span>
+              </div>
+              <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface mt-1">
                 {title}
               </h3>
               <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
@@ -395,10 +465,10 @@ export function HomePage({ onNotify }) {
       {/* Expanded Comparison: Why BriefReady instead of a general chatbot? */}
       <section className="mb-12">
         <div className="mb-4">
-          <h2 className="font-headline text-headline-lg text-light-on-background dark:text-dark-on-background mb-1">
+          <h2 className="font-headline text-headline-md text-light-on-background dark:text-dark-on-background mb-1">
             Why not just ask a general chatbot?
           </h2>
-          <p className="text-body-lg text-light-on-surface-muted dark:text-dark-on-surface-muted max-w-2xl">
+          <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted max-w-2xl">
             General chatbots are built to sound helpful &mdash; so when a client sends a 3-line
             message, they invent missing scope. BriefReady is built as a restraint-first scope
             auditor.

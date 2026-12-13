@@ -38,6 +38,20 @@ export function PrintableBrief({ brief, liveReadiness }) {
           Original Client Message (Normalised)
         </h2>
         <p className="font-mono text-xs whitespace-pre-wrap leading-relaxed">&ldquo;{brief.raw_text}&rdquo;</p>
+        {brief.messages?.length > 0 && (
+          <div className="mt-3 pt-3 border-t border-[#E8E4DC] space-y-2">
+            {brief.messages.map((msg, idx) => (
+              <div key={msg.id}>
+                <p className="text-xs uppercase tracking-wider text-[#5B6270] font-bold mb-1">
+                  Follow-up Reply #{idx + 1}
+                </p>
+                <p className="font-mono text-xs whitespace-pre-wrap leading-relaxed">
+                  &ldquo;{msg.raw_text}&rdquo;
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="space-y-4">

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Copy, Mail, MessageCircle } from 'lucide-react';
+import { Copy, Mail, MessageCircle, MessageSquarePlus } from 'lucide-react';
 import {
   buildClientFollowUpMessage,
   buildMailtoUrl,
@@ -12,7 +12,7 @@ import {
  * sticky live message preview, and Copy / WhatsApp / Email actions.
  * Props: brief (Brief), onSelectRelatedItem ((itemId: string) => void), onNotify ((msg: string) => void).
  */
-export function QuestionList({ brief, onSelectRelatedItem, onNotify }) {
+export function QuestionList({ brief, onSelectRelatedItem, onGoToReplyMerger, onNotify }) {
   const questions = useMemo(
     () =>
       (brief?.client_questions || [])
@@ -150,6 +150,21 @@ export function QuestionList({ brief, onSelectRelatedItem, onNotify }) {
           <Mail className="w-4 h-4" aria-hidden="true" />
           Send by email
         </a>
+        {onGoToReplyMerger && (
+          <div className="pt-2.5 mt-0.5 border-t border-light-outline dark:border-dark-outline flex flex-col gap-2">
+            <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Already received an answer?
+            </span>
+            <button
+              type="button"
+              onClick={onGoToReplyMerger}
+              className="w-full min-h-[40px] px-4 py-2 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint text-label-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-95 transition-all"
+            >
+              <MessageSquarePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Paste client reply to merge &rarr;
+            </button>
+          </div>
+        )}
       </aside>
     </div>
   );

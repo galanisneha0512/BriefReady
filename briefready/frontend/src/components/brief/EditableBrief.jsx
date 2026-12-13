@@ -107,7 +107,7 @@ export function EditableBrief({ editableBrief, isSaving = false, onSaveField, on
                         e.preventDefault();
                         commitSave(field);
                       }}
-                      className="flex items-center gap-2 mt-1"
+                      className="flex flex-col sm:flex-row sm:items-center gap-2 mt-1"
                     >
                       <input
                         type="text"
@@ -115,22 +115,24 @@ export function EditableBrief({ editableBrief, isSaving = false, onSaveField, on
                         onChange={(e) => setDraftValue(e.target.value)}
                         autoFocus
                         aria-label={`Edit ${field.label}`}
-                        className="flex-1 min-w-0 min-h-[38px] px-3 py-1 rounded-md bg-light-paper dark:bg-dark-paper border border-light-primary dark:border-dark-primary text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none"
+                        className="w-full sm:flex-1 min-w-0 min-h-[40px] px-3 py-1 rounded-md bg-light-paper dark:bg-dark-paper border border-light-primary dark:border-dark-primary text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none"
                       />
-                      <button
-                        type="submit"
-                        disabled={isSaving}
-                        className="liquid-glass-primary px-3 py-1 rounded-full text-label-sm text-light-on-primary cursor-pointer"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingKey(null)}
-                        className="px-2 py-1 text-label-sm text-light-on-surface-muted cursor-pointer"
-                      >
-                        Cancel
-                      </button>
+                      <div className="flex items-center justify-end gap-2 shrink-0">
+                        <button
+                          type="submit"
+                          disabled={isSaving}
+                          className="liquid-glass-primary min-h-[38px] px-4 py-1.5 rounded-full text-label-sm text-light-on-primary cursor-pointer"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingKey(null)}
+                          className="min-h-[38px] px-3 py-1.5 text-label-sm text-light-on-surface-muted cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </form>
                   ) : (
                     <div className="flex items-center justify-between gap-2">

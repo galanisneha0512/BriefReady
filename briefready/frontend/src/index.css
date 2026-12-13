@@ -90,6 +90,11 @@
   --text-headline-md--letter-spacing: -0.3px;
   --text-headline-md--font-weight: 700;
 
+  --text-headline-sm: 18px;
+  --text-headline-sm--line-height: 25px;
+  --text-headline-sm--letter-spacing: -0.2px;
+  --text-headline-sm--font-weight: 700;
+
   --text-body-lg: 18px;
   --text-body-lg--line-height: 28px;
   --text-body-lg--letter-spacing: 0px;

@@ -124,26 +124,31 @@ export function HistoryPage({ onNotify }) {
   return (
     <>
       <main className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-32 md:pb-12">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <h1 className="font-headline text-display-lg-mobile md:text-headline-lg text-light-on-background dark:text-dark-on-background">
-              Saved briefs
-            </h1>
-            <span className="px-3 py-1 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint text-label-sm tabular-nums">
-              {briefs.length}
-            </span>
-            {isDemoOnly && (
-              <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                &middot; Showing local demo session
+        <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-headline text-headline-md sm:text-headline-lg text-light-on-background dark:text-dark-on-background">
+                Saved briefs
+              </h1>
+              <span className="px-3 py-1 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint text-label-sm tabular-nums">
+                {briefs.length}
               </span>
-            )}
+              {isDemoOnly && (
+                <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  &middot; Showing local demo session
+                </span>
+              )}
+            </div>
+            <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Review saved client audits, readiness scores, and risk levels from your session.
+            </p>
           </div>
 
           <div className="liquid-glass rounded-full p-1 hidden md:inline-flex items-center gap-1">
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              className={`px-3 py-1 rounded-full text-label-sm cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-label-sm font-semibold cursor-pointer ${
                 viewMode === 'table'
                   ? 'liquid-glass text-light-on-surface dark:text-dark-on-surface'
                   : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
@@ -154,7 +159,7 @@ export function HistoryPage({ onNotify }) {
             <button
               type="button"
               onClick={() => setViewMode('cards')}
-              className={`px-3 py-1 rounded-full text-label-sm cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-label-sm font-semibold cursor-pointer ${
                 viewMode === 'cards'
                   ? 'liquid-glass text-light-on-surface dark:text-dark-on-surface'
                   : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
@@ -197,7 +202,7 @@ export function HistoryPage({ onNotify }) {
                     setRiskFilter(riskKey);
                     setCurrentPage(1);
                   }}
-                  className={`px-3 py-1 rounded-full text-label-sm whitespace-nowrap cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-label-sm whitespace-nowrap cursor-pointer ${
                     styleMap[riskKey]
                   }`}
                 >
@@ -207,7 +212,7 @@ export function HistoryPage({ onNotify }) {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
             <input
               type="search"
               value={searchQuery}
@@ -223,7 +228,7 @@ export function HistoryPage({ onNotify }) {
               aria-label="Sort briefs"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="min-h-[40px] px-3 py-1 rounded-full bg-light-surface/80 dark:bg-dark-surface/80 border border-light-outline dark:border-dark-outline text-label-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
+              className="w-full sm:w-auto min-h-[40px] px-3.5 py-1 rounded-full bg-light-surface/80 dark:bg-dark-surface/80 border border-light-outline dark:border-dark-outline text-label-sm text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary"
             >
               <option value="newest">Newest</option>
               <option value="oldest">Oldest</option>
@@ -278,11 +283,11 @@ export function HistoryPage({ onNotify }) {
               <table className="w-full text-left border-collapse">
                 <thead className="liquid-glass border-b border-light-outline dark:border-dark-outline text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                   <tr>
-                    <th className="py-3 px-4">Request preview</th>
-                    <th className="py-3 px-4">Project type</th>
-                    <th className="py-3 px-4">Readiness</th>
-                    <th className="py-3 px-4 hidden md:table-cell">Saved</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                    <th className="py-3.5 px-4">Request preview</th>
+                    <th className="py-3.5 px-4">Project type</th>
+                    <th className="py-3.5 px-4">Readiness</th>
+                    <th className="py-3.5 px-4 hidden md:table-cell">Saved</th>
+                    <th className="py-3.5 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-light-outline dark:divide-dark-outline text-body-md">
@@ -291,49 +296,49 @@ export function HistoryPage({ onNotify }) {
                       key={b.id}
                       className="group hover:bg-unclear-tint/35 dark:hover:bg-dark-surface-muted/60 transition-colors"
                     >
-                      <td className="py-3 px-4 max-w-md">
+                      <td className="py-4 px-4 max-w-md">
                         <button
                           type="button"
                           onClick={() => navigate(`/workspace/${encodeURIComponent(b.id)}`)}
-                          className="font-semibold text-left text-light-on-surface dark:text-dark-on-surface hover:text-light-primary dark:hover:text-dark-primary block cursor-pointer"
+                          className="font-headline text-headline-sm text-left text-light-on-surface dark:text-dark-on-surface hover:text-light-primary dark:hover:text-dark-primary block cursor-pointer"
                         >
                           {b.title || b.preview}
                         </button>
                         {b.title && b.preview && (
-                          <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-1">
+                          <span className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted line-clamp-1 mt-0.5">
                             {b.preview}
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-1 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-label-sm">
+                      <td className="py-4 px-4">
+                        <span className="px-2.5 py-1 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-label-sm">
                           {PROJECT_TYPE_LABELS[b.project_type] || b.project_type}
                         </span>
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-4 px-4">
                         <div className="flex items-center gap-2">
-                          <span className="font-headline text-label-lg tabular-nums">
+                          <span className="font-headline text-headline-sm tabular-nums">
                             {b.readiness_score}
                           </span>
                           {renderRiskBadge(b.readiness_score, b.risk_level)}
                         </div>
                       </td>
-                      <td className="py-3 px-4 hidden md:table-cell text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                      <td className="py-4 px-4 hidden md:table-cell text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
                         {formatRelativeTime(b.created_at)}
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="py-4 px-4 text-right">
+                        <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => navigate(`/workspace/${encodeURIComponent(b.id)}`)}
-                            className="liquid-glass px-3 py-1 rounded-full text-label-sm cursor-pointer"
+                            className="liquid-glass px-3.5 py-1.5 rounded-full text-label-sm cursor-pointer"
                           >
                             Open
                           </button>
                           <button
                             type="button"
                             onClick={() => setPendingDelete(b)}
-                            className="px-2 py-1 rounded-full hover:bg-missing-tint text-missing-text dark:text-missing-highlight text-label-sm cursor-pointer"
+                            className="px-3 py-1.5 rounded-full hover:bg-missing-tint text-missing-text dark:text-missing-highlight text-label-sm cursor-pointer"
                           >
                             Delete
                           </button>
@@ -363,7 +368,7 @@ export function HistoryPage({ onNotify }) {
                     </span>
                     {renderRiskBadge(b.readiness_score, b.risk_level)}
                   </div>
-                  <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface mb-1 line-clamp-2">
+                  <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface mb-1 line-clamp-2">
                     {b.title || b.preview}
                   </h3>
                   <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">

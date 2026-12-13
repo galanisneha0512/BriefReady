@@ -15,6 +15,8 @@ import {
   proposeReply as apiProposeReply,
   rejectReplyProposal as apiRejectReply,
   revokeShareLink as apiRevokeShareLink,
+  listActiveShares as apiListActiveShares,
+  revokeShareById as apiRevokeShareById,
   updateBrief as apiUpdateBrief,
   restoreBriefRevision as apiRestoreRevision,
   deleteLocalDemoBrief,
@@ -309,6 +311,24 @@ export function useAnalysis() {
     await apiRevokeShareLink(token);
   }, []);
 
+  const fetchActiveShares = useCallback(async (briefId, currentBrief) => {
+    if (isDemoId(briefId, currentBrief)) return null;
+    return apiListActiveShares(briefId);
+  }, []);
+
+  const revokeManagedShare = useCallback(async (briefId, share, currentBrief) => {
+    if (isDemoId(briefId, currentBrief)) {
+      revokeDemoShareLink(share.token);
+      return;
+    }
+
+    if (share.share_id) {
+      return apiRevokeShareById(briefId, share.share_id);
+    }
+
+    return apiRevokeShareLink(share.token);
+  }, []);
+
   const fetchSharedBrief = useCallback(async (token) => {
     if (String(token || '').startsWith('demo-share-')) {
       const found = getDemoSharedBrief(token);
@@ -343,6 +363,8 @@ export function useAnalysis() {
     freezeScope,
     createShare,
     revokeShare,
+    fetchActiveShares,
+    revokeManagedShare,
     fetchSharedBrief,
   };
 }

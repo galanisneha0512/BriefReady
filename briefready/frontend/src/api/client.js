@@ -229,6 +229,20 @@ export async function createShareLink(
   });
 }
 
+export async function listActiveShares(briefId) {
+  return request(
+    `/api/briefs/${encodeURIComponent(briefId)}/shares`,
+    { method: 'GET' }
+  );
+}
+
+export async function revokeShareById(briefId, shareId) {
+  return request(
+    `/api/briefs/${encodeURIComponent(briefId)}/shares/${encodeURIComponent(shareId)}`,
+    { method: 'DELETE' }
+  );
+}
+
 export async function revokeShareLink(token) {
   return request(`/api/shares/${encodeURIComponent(token)}`, {
     method: 'DELETE',

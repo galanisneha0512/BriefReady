@@ -70,7 +70,8 @@ function WorkspaceContent({ id, onNotify }) {
     dismissReplyProposal,
     freezeScope,
     createShare,
-    revokeShare,
+    fetchActiveShares,
+    revokeManagedShare,
   } = useAnalysis();
 
   const navBrief = location.state?.brief?.id === id ? location.state.brief : null;
@@ -110,6 +111,7 @@ function WorkspaceContent({ id, onNotify }) {
   const [justFrozen, setJustFrozen] = useState(false);
   const [freezing, setFreezing] = useState(false);
   const [creatingShare, setCreatingShare] = useState(false);
+  const [loadingShares, setLoadingShares] = useState(false);
   const [revokingToken, setRevokingToken] = useState(null);
   const [freezeShareError, setFreezeShareError] = useState(null);
 
@@ -458,6 +460,67 @@ function WorkspaceContent({ id, onNotify }) {
   const versionCount = brief?.version || (brief?.revisions?.length || 0) + 1;
   const frozenSnapshot = brief ? frozenByKey[`${brief.id}:${versionCount}`] || null : null;
   const shareLinks = brief ? getSharesForBrief(brief.id) : [];
+  const shareLinksRef = useRef(shareLinks);
+  shareLinksRef.current = shareLinks;
+
+  const shareBriefRef = useRef(brief);
+  shareBriefRef.current = brief;
+
+  useEffect(() => {
+    if (!freezeModalOpen || !shareBriefRef.current) return;
+
+    let active = true;
+    setLoadingShares(true);
+    setFreezeShareError(null);
+
+    fetchActiveShares(id, shareBriefRef.current)
+      .then(async (remoteShares) => {
+        if (!active || remoteShares === null) return;
+
+        const localShares = await Promise.all(
+          shareLinksRef.current.map(async (share) => {
+            if (share.share_id || !share.token) return share;
+
+            try {
+              const digest = await crypto.subtle.digest(
+                'SHA-256',
+                new TextEncoder().encode(share.token)
+              );
+
+              const shareId = Array.from(new Uint8Array(digest))
+                .map((byte) => byte.toString(16).padStart(2, '0'))
+                .join('');
+
+              return { ...share, share_id: shareId };
+            } catch {
+              return share;
+            }
+          })
+        );
+
+        if (!active) return;
+
+        const merged = remoteShares.map((remote) => {
+          const local = localShares.find(
+            (share) => share.share_id === remote.share_id
+          );
+
+          return { ...local, ...remote };
+        });
+
+        setSharesForBrief(id, merged);
+      })
+      .catch((err) => {
+        if (active) setFreezeShareError(err);
+      })
+      .finally(() => {
+        if (active) setLoadingShares(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [freezeModalOpen, id, fetchActiveShares, setSharesForBrief]);
 
   const handleFreeze = async () => {
     if (!brief) return;
@@ -496,13 +559,16 @@ function WorkspaceContent({ id, onNotify }) {
     }
   };
 
-  const handleRevokeShare = async (token) => {
+  const handleRevokeShare = async (share) => {
+    const token = share.share_id || share.token;
     if (!brief) return;
     setRevokingToken(token);
     setFreezeShareError(null);
     try {
-      await revokeShare(token, brief);
-      const next = shareLinks.filter((s) => s.token !== token);
+      await revokeManagedShare(brief.id, share, brief);
+      const next = shareLinks.filter(
+        (s) => (s.share_id || s.token) !== token
+      );
       setSharesForBrief(brief.id, next);
       onNotify?.('Share link revoked');
     } catch (err) {
@@ -762,6 +828,7 @@ function WorkspaceContent({ id, onNotify }) {
         frozenSnapshot={frozenSnapshot}
         justFrozen={justFrozen}
         shareLinks={shareLinks}
+        loadingShares={loadingShares}
         freezing={freezing}
         creatingShare={creatingShare}
         revokingToken={revokingToken}

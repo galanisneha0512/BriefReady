@@ -76,3 +76,47 @@ async def retrieve_shared_brief(
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
 
     return await get_shared_brief(token)
+
+
+from backend.app.services.share_service import (
+    ShareSummary,
+    list_active_shares,
+    revoke_share_by_id,
+)
+
+
+@router.get(
+    "/briefs/{brief_id}/shares",
+    response_model=list[ShareSummary],
+)
+async def retrieve_active_shares(
+    brief_id: str,
+    session_id: Annotated[str, Depends(get_session_id)],
+    response: Response,
+) -> list[ShareSummary]:
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return await list_active_shares(
+        brief_id,
+        session_id,
+    )
+
+
+@router.delete(
+    "/briefs/{brief_id}/shares/{share_id}",
+    status_code=204,
+)
+async def delete_share_by_id(
+    brief_id: str,
+    share_id: str,
+    session_id: Annotated[str, Depends(get_session_id)],
+) -> Response:
+
+    await revoke_share_by_id(
+        brief_id,
+        share_id,
+        session_id,
+    )
+
+    return Response(status_code=204)

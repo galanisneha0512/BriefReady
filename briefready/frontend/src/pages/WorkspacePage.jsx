@@ -66,19 +66,21 @@ function WorkspaceContent({ id, onNotify }) {
   const {
     fetchBrief,
     patchBrief,
+    restoreRevision,
     submitReplyProposal,
     approveReplyProposal,
     dismissReplyProposal,
     freezeScope,
     createShare,
-    revokeShare,
+    fetchActiveShares,
+    revokeManagedShare,
   } = useAnalysis();
 
   const navBrief = location.state?.brief?.id === id ? location.state.brief : null;
-  const cachedBrief = navBrief || briefsById[id] || null;
+  const cachedBrief = briefsById[id] || navBrief || null;
 
   const [brief, setBrief] = useState(cachedBrief);
-  const [loading, setLoading] = useState(!cachedBrief);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [versionConflictMsg, setVersionConflictMsg] = useState(null);
@@ -111,6 +113,7 @@ function WorkspaceContent({ id, onNotify }) {
   const [justFrozen, setJustFrozen] = useState(false);
   const [freezing, setFreezing] = useState(false);
   const [creatingShare, setCreatingShare] = useState(false);
+  const [loadingShares, setLoadingShares] = useState(false);
   const [revokingToken, setRevokingToken] = useState(null);
   const [freezeShareError, setFreezeShareError] = useState(null);
 
@@ -119,16 +122,12 @@ function WorkspaceContent({ id, onNotify }) {
 
   useEffect(() => {
     setActiveBriefId(id);
-    if (navBrief) {
-      cacheBrief(navBrief);
-    }
-  }, [id, navBrief, setActiveBriefId, cacheBrief]);
+  }, [id, setActiveBriefId]);
 
   useEffect(() => {
-    if (cachedBrief) {
-      return;
-    }
     let active = true;
+    setLoading(true);
+    setError(null);
     fetchBrief(id)
       .then((data) => {
         if (!active) return;
@@ -148,7 +147,7 @@ function WorkspaceContent({ id, onNotify }) {
     return () => {
       active = false;
     };
-  }, [id, cachedBrief, fetchBrief, cacheBrief, initialFocusItemId, initialFocusQuote]);
+  }, [id, fetchBrief, cacheBrief, initialFocusItemId, initialFocusQuote]);
 
   // Scroll to deep-linked quote or item when arriving from Project Insights
   useEffect(() => {
@@ -182,7 +181,7 @@ function WorkspaceContent({ id, onNotify }) {
 
   const handleVersionConflict = useCallback(
     async (err) => {
-      if (err?.code !== 'VERSION_CONFLICT' && err?.status !== 409) return false;
+      if (err?.code !== 'VERSION_CONFLICT') return false;
       const latest = err?.details?.current_brief;
       if (latest) {
         invalidateVersionCaches(latest.id, brief?.version || 1);
@@ -362,17 +361,17 @@ function WorkspaceContent({ id, onNotify }) {
     if (!brief || !rev) return;
     setIsSaving(true);
     try {
-      const updated = await patchBrief(
+      const updated = await restoreRevision(
         brief.id,
-        {
-          editable_brief: rev.editable_brief,
-          checklist: rev.checklist,
-        },
+        rev,
         brief
       );
       applyUpdatedBrief(updated);
+      setPendingProposal(null);
+      setLastMergedVersion(null);
+      setReplyError(null);
       setRevisionsOpen(false);
-      onNotify?.('Revision restored');
+      onNotify?.(`Scope restored as version ${updated.version}`);
     } catch (err) {
       if (!(await handleVersionConflict(err))) {
         onNotify?.(err?.message || 'Could not restore revision');
@@ -406,7 +405,11 @@ function WorkspaceContent({ id, onNotify }) {
       onNotify?.('Reply analyzed \u00b7 review diff before applying');
       return true;
     } catch (err) {
-      if (err?.status && err.status >= 400) {
+      if (
+        err?.status >= 400 &&
+        err?.status < 500 &&
+        err?.code !== 'REQUEST_IN_PROGRESS'
+      ) {
         replyIdempotencyRef.current = { signature: null, key: null };
       }
       if (!(await handleVersionConflict(err))) {
@@ -463,6 +466,67 @@ function WorkspaceContent({ id, onNotify }) {
   const versionCount = brief?.version || (brief?.revisions?.length || 0) + 1;
   const frozenSnapshot = brief ? frozenByKey[`${brief.id}:${versionCount}`] || null : null;
   const shareLinks = brief ? getSharesForBrief(brief.id) : [];
+  const shareLinksRef = useRef(shareLinks);
+  shareLinksRef.current = shareLinks;
+
+  const shareBriefRef = useRef(brief);
+  shareBriefRef.current = brief;
+
+  useEffect(() => {
+    if (!freezeModalOpen || !shareBriefRef.current) return;
+
+    let active = true;
+    setLoadingShares(true);
+    setFreezeShareError(null);
+
+    fetchActiveShares(id, shareBriefRef.current)
+      .then(async (remoteShares) => {
+        if (!active || remoteShares === null) return;
+
+        const localShares = await Promise.all(
+          shareLinksRef.current.map(async (share) => {
+            if (share.share_id || !share.token) return share;
+
+            try {
+              const digest = await crypto.subtle.digest(
+                'SHA-256',
+                new TextEncoder().encode(share.token)
+              );
+
+              const shareId = Array.from(new Uint8Array(digest))
+                .map((byte) => byte.toString(16).padStart(2, '0'))
+                .join('');
+
+              return { ...share, share_id: shareId };
+            } catch {
+              return share;
+            }
+          })
+        );
+
+        if (!active) return;
+
+        const merged = remoteShares.map((remote) => {
+          const local = localShares.find(
+            (share) => share.share_id === remote.share_id
+          );
+
+          return { ...local, ...remote };
+        });
+
+        setSharesForBrief(id, merged);
+      })
+      .catch((err) => {
+        if (active) setFreezeShareError(err);
+      })
+      .finally(() => {
+        if (active) setLoadingShares(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [freezeModalOpen, id, fetchActiveShares, setSharesForBrief]);
 
   const handleFreeze = async () => {
     if (!brief) return;
@@ -501,13 +565,16 @@ function WorkspaceContent({ id, onNotify }) {
     }
   };
 
-  const handleRevokeShare = async (token) => {
+  const handleRevokeShare = async (share) => {
+    const token = share.share_id || share.token;
     if (!brief) return;
     setRevokingToken(token);
     setFreezeShareError(null);
     try {
-      await revokeShare(token, brief);
-      const next = shareLinks.filter((s) => s.token !== token);
+      await revokeManagedShare(brief.id, share, brief);
+      const next = shareLinks.filter(
+        (s) => (s.share_id || s.token) !== token
+      );
       setSharesForBrief(brief.id, next);
       onNotify?.('Share link revoked');
     } catch (err) {
@@ -602,7 +669,7 @@ function WorkspaceContent({ id, onNotify }) {
                     {brief.is_demo && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
                         <Sparkles className="w-3 h-3" aria-hidden="true" />
-                        Demo preview
+                        Demo preview — simulated results
                       </span>
                     )}
                   </nav>
@@ -618,7 +685,7 @@ function WorkspaceContent({ id, onNotify }) {
               <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                 <div className="flex flex-col gap-1.5 min-w-0">
                   <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                    Click any highlighted quote or audit item to inspect verbatim offsets.
+                    Review the audit, clarify open decisions in Questions, then merge client replies. Open Project Insights before freezing your scope.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -767,6 +834,7 @@ function WorkspaceContent({ id, onNotify }) {
         frozenSnapshot={frozenSnapshot}
         justFrozen={justFrozen}
         shareLinks={shareLinks}
+        loadingShares={loadingShares}
         freezing={freezing}
         creatingShare={creatingShare}
         revokingToken={revokingToken}
@@ -858,12 +926,19 @@ function WorkspaceContent({ id, onNotify }) {
                       </span>
                       <button
                         type="button"
-                        disabled={isSaving}
+                        disabled={isSaving || !rev.analysis_snapshot || !rev.version}
+                        title={
+                          rev.analysis_snapshot && rev.version
+                            ? 'Restore this scope as a new version'
+                            : 'Full snapshot unavailable for this older revision'
+                        }
                         onClick={() => handleRestoreRevision(rev)}
                         className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-1 cursor-pointer hover:scale-[1.03] transition-transform"
                       >
                         <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                        Restore
+                        {rev.analysis_snapshot && rev.version
+                          ? 'Restore'
+                          : 'Snapshot unavailable'}
                       </button>
                     </div>
 

@@ -31,44 +31,101 @@ async function request(path, options = {}, { includeSession = true } = {}) {
     ...(options.headers || {}),
   };
 
-  let response;
+  const isAIRequest =
+    path === '/api/analyze' ||
+    path.endsWith('/replies') ||
+    path.endsWith('/conflicts') ||
+    (path.endsWith('/plan') && options.method === 'POST');
+
+  const timeoutMs = isAIRequest ? 180000 : 30000;
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+
+  let timedOut = false;
+
+  const forwardAbort = () => controller.abort();
+
+  if (externalSignal?.aborted) {
+    controller.abort();
+  } else {
+    externalSignal?.addEventListener('abort', forwardAbort, { once: true });
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    const response = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers,
+      signal: controller.signal,
     });
-  } catch {
+
+    if (response.status === 204) return null;
+
+    const data = await response.json().catch((err) => {
+      if (controller.signal.aborted) throw err;
+      return null;
+    });
+
+    if (!response.ok) {
+      const code =
+        data?.error?.code ||
+        (response.status === 429
+          ? 'RATE_LIMITED'
+          : 'INTERNAL_ERROR');
+
+      const message =
+        data?.error?.message ||
+        (response.status === 404
+          ? 'Brief not found.'
+          : 'Something went wrong while talking to the server.');
+
+      throw new ApiClientError(
+        response.status,
+        code,
+        message,
+        data?.error?.details ?? null
+      );
+    }
+
+    if (data === null) {
+      throw new ApiClientError(
+        502,
+        'INVALID_RESPONSE',
+        'The server returned an unexpected response. Refresh or retry.'
+      );
+    }
+
+    return data;
+
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiClientError(
+        0,
+        'REQUEST_TIMEOUT',
+        'The server is taking longer than expected. The operation may still complete. Check your workspace or retry the same request.'
+      );
+    }
+
+    if (externalSignal?.aborted) {
+      throw new DOMException('Request cancelled', 'AbortError');
+    }
+
+    if (err instanceof ApiClientError) throw err;
+
     throw new ApiClientError(
       0,
       'NETWORK_ERROR',
-      'Unable to reach the BriefReady server. Your pasted message is safe.'
+      'Unable to reach the BriefReady server. Check your connection and retry.'
     );
+
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', forwardAbort);
   }
-
-  if (response.status === 204) {
-    return null;
-  }
-
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const code =
-      data?.error?.code ||
-      (response.status === 429
-        ? 'RATE_LIMITED'
-        : response.status === 409
-        ? 'VERSION_CONFLICT'
-        : 'INTERNAL_ERROR');
-    const message =
-      data?.error?.message ||
-      (response.status === 404
-        ? 'Brief not found.'
-        : 'Something went wrong while talking to the server.');
-    const details = data?.error?.details ?? null;
-    throw new ApiClientError(response.status, code, message, details);
-  }
-
-  return data;
 }
 
 function versionHeaders(version) {
@@ -109,6 +166,20 @@ export async function updateBrief(briefId, patch, version = null) {
     headers: versionHeaders(version),
     body: JSON.stringify(patch),
   });
+}
+
+export async function restoreBriefRevision(
+  briefId,
+  targetVersion,
+  currentVersion
+) {
+  return request(
+    `/api/briefs/${encodeURIComponent(briefId)}/revisions/${encodeURIComponent(targetVersion)}/restore`,
+    {
+      method: 'POST',
+      headers: versionHeaders(currentVersion),
+    }
+  );
 }
 
 export async function deleteBrief(briefId) {
@@ -215,6 +286,20 @@ export async function createShareLink(
   });
 }
 
+export async function listActiveShares(briefId) {
+  return request(
+    `/api/briefs/${encodeURIComponent(briefId)}/shares`,
+    { method: 'GET' }
+  );
+}
+
+export async function revokeShareById(briefId, shareId) {
+  return request(
+    `/api/briefs/${encodeURIComponent(briefId)}/shares/${encodeURIComponent(shareId)}`,
+    { method: 'DELETE' }
+  );
+}
+
 export async function revokeShareLink(token) {
   return request(`/api/shares/${encodeURIComponent(token)}`, {
     method: 'DELETE',
@@ -231,7 +316,9 @@ export async function getSharedBrief(token) {
 
 export async function checkHealth() {
   try {
-    const res = await fetch(`${API_BASE}/health`);
+    const res = await fetch(`${API_BASE}/health`, {
+      signal: AbortSignal.timeout(15000),
+    });
     return res.ok;
   } catch {
     return false;

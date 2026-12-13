@@ -54,7 +54,7 @@ function ProjectInsightsContent({ id, onNotify }) {
 
   const cachedBrief = briefsById[id] || null;
   const [brief, setBrief] = useState(cachedBrief);
-  const [loadingBrief, setLoadingBrief] = useState(!cachedBrief);
+  const [loadingBrief, setLoadingBrief] = useState(true);
   const [briefError, setBriefError] = useState(null);
 
   const [activeSection, setActiveSection] = useState(
@@ -71,8 +71,9 @@ function ProjectInsightsContent({ id, onNotify }) {
   }, [id, setActiveBriefId]);
 
   useEffect(() => {
-    if (cachedBrief) return;
     let active = true;
+    setLoadingBrief(true);
+    setBriefError(null);
     fetchBrief(id)
       .then((data) => {
         if (!active) return;
@@ -89,7 +90,7 @@ function ProjectInsightsContent({ id, onNotify }) {
     return () => {
       active = false;
     };
-  }, [id, cachedBrief, fetchBrief, cacheBrief]);
+  }, [id, fetchBrief, cacheBrief]);
 
   const version = brief?.version || 1;
   const versionKey = `${id}:${version}`;
@@ -99,7 +100,7 @@ function ProjectInsightsContent({ id, onNotify }) {
 
   // Fetch cached/new conflicts once per (briefId, version)
   useEffect(() => {
-    if (!brief || conflictsReport || conflictsError) return;
+    if (loadingBrief || !brief || conflictsReport || conflictsError) return;
     let active = true;
     fetchConflicts(brief.id, brief)
       .then((report) => {
@@ -113,11 +114,11 @@ function ProjectInsightsContent({ id, onNotify }) {
     return () => {
       active = false;
     };
-  }, [brief, conflictsReport, conflictsError, fetchConflicts, cacheConflicts]);
+  }, [loadingBrief, brief, conflictsReport, conflictsError, fetchConflicts, cacheConflicts]);
 
   // Check if a persisted plan already exists for (briefId, version) without invoking Gemini
   useEffect(() => {
-    if (!brief || plan || isPlanKnownMissing || planError) return;
+    if (loadingBrief || !brief || plan || isPlanKnownMissing || planError) return;
     let active = true;
     fetchPlan(brief.id, brief)
       .then((data) => {
@@ -128,13 +129,14 @@ function ProjectInsightsContent({ id, onNotify }) {
         if (!active) return;
         if (err?.code === 'PLAN_NOT_FOUND' || err?.status === 404) {
           markPlanMissing(brief.id, brief.version || 1);
+          return;
         }
         setPlanError(err);
       });
     return () => {
       active = false;
     };
-  }, [brief, plan, isPlanKnownMissing, planError, fetchPlan, cachePlan, markPlanMissing]);
+  }, [loadingBrief, brief, plan, isPlanKnownMissing, planError, fetchPlan, cachePlan, markPlanMissing]);
 
   const handleReloadConflicts = async () => {
     const active = briefsById[id] || brief;
@@ -164,7 +166,7 @@ function ProjectInsightsContent({ id, onNotify }) {
       cachePlan(brief.id, brief.version || 1, generated);
       onNotify?.(`Execution plan ready for v${brief.version || 1}`);
     } catch (err) {
-      if (err?.code === 'VERSION_CONFLICT' || err?.status === 409) {
+      if (err?.code === 'VERSION_CONFLICT') {
         const latest = err?.details?.current_brief;
         if (latest) {
           invalidateVersionCaches(brief.id, brief.version || 1);
@@ -217,7 +219,13 @@ function ProjectInsightsContent({ id, onNotify }) {
     detail: 'Evaluating client quotes and execution dependencies.',
     tone: 'neutral',
   };
-  if (conflictsReport) {
+  if (conflictsError) {
+    quoteVerdict = {
+      label: 'Conflict check unavailable',
+      detail: 'Retry the conflict scan before committing to a quote.',
+      tone: 'warn',
+    };
+  } else if (conflictsReport) {
     if ((contradictionCount || 0) > 0) {
       quoteVerdict = {
         label: 'Resolve Contradictions',
@@ -235,10 +243,16 @@ function ProjectInsightsContent({ id, onNotify }) {
           .join(' \u00b7 '),
         tone: 'warn',
       };
-    } else if (readinessScore >= 75) {
+    } else if (!plan && readinessScore >= 75) {
       quoteVerdict = {
-        label: 'Safe to Quote & Kick Off',
-        detail: 'Constraints align cleanly; confirmed scope is ready to execute.',
+        label: 'Check delivery readiness',
+        detail: 'Generate an execution plan before committing to delivery.',
+        tone: 'warn',
+      };
+    } else if (readinessScore >= 75 && plan) {
+      quoteVerdict = {
+        label: 'Ready for final review',
+        detail: 'No detected conflicts or plan blockers. Review remaining decisions and confirm scope with the client.',
         tone: 'ok',
       };
     } else {
@@ -302,7 +316,7 @@ function ProjectInsightsContent({ id, onNotify }) {
                   {brief.is_demo && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
                       <Sparkles className="w-3 h-3" aria-hidden="true" />
-                      Demo preview
+                      Demo preview — simulated results
                     </span>
                   )}
                 </nav>
@@ -445,11 +459,11 @@ function ProjectInsightsContent({ id, onNotify }) {
 
                 <div className="rounded-lg bg-light-paper/85 dark:bg-dark-paper/85 border border-light-outline dark:border-dark-outline p-3.5 flex flex-col gap-1.5">
                   <span className="text-label-sm font-bold text-confirmed dark:text-confirmed-highlight">
-                    How it works (zero guesswork)
+                    How evidence-grounded planning works
                   </span>
                   <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted leading-relaxed">
-                    Every risk and build task stays tied to verbatim client quotes &mdash; unquoted
-                    features are never invented. To unblock tasks or resolve conflicts, use{' '}
+                    Every risk and build task stays tied to verbatim client quotes &mdash; unsupported
+                    claims are filtered, but the resulting plan still needs human review. To unblock tasks or resolve conflicts, use{' '}
                     <strong className="text-light-on-surface dark:text-dark-on-surface">
                       Merge client reply
                     </strong>{' '}
@@ -498,7 +512,7 @@ function ProjectInsightsContent({ id, onNotify }) {
                     : 'text-light-on-surface dark:text-dark-on-surface'
                 }`}
               >
-                {contradictionCount ?? (conflictsLoading ? '...' : '0')}
+                {contradictionCount ?? (conflictsLoading ? '...' : '—')}
               </span>
             </button>
 
@@ -517,7 +531,7 @@ function ProjectInsightsContent({ id, onNotify }) {
                     : 'text-light-on-surface dark:text-dark-on-surface'
                 }`}
               >
-                {warningCount ?? (conflictsLoading ? '...' : '0')}
+                {warningCount ?? (conflictsLoading ? '...' : '—')}
               </span>
             </button>
 

@@ -23,6 +23,7 @@ class ShareRequest(BaseModel):
 
 
 class ShareResponse(BaseModel):
+    share_id: str | None = None
     token: str
     freeze_id: str
     brief_id: str
@@ -92,6 +93,7 @@ async def create_share(
     })
 
     return ShareResponse(
+        share_id=hash_token(token),
         token=token,
         freeze_id=frozen.freeze_id,
         brief_id=brief_id,
@@ -175,3 +177,73 @@ async def get_shared_brief(token: str) -> FrozenBrief:
         )
 
     return validate_frozen_document(document)
+
+
+class ShareSummary(BaseModel):
+    share_id: str
+    freeze_id: str
+    brief_id: str
+    brief_version: int
+    created_at: datetime
+    expires_at: datetime
+
+
+async def list_active_shares(
+    brief_id: str,
+    session_id: str,
+) -> list[ShareSummary]:
+    """List active shares belonging to the current brief owner."""
+
+    await require_brief(brief_id, session_id)
+
+    cursor = get_shares_collection().find({
+        "brief_id": brief_id,
+        "session_id": session_id,
+        "revoked": False,
+        "expires_at": {
+            "$gt": datetime.now(timezone.utc)
+        },
+    }).sort("created_at", -1)
+
+    return [
+        ShareSummary(
+            share_id=document["_id"],
+            freeze_id=document["freeze_id"],
+            brief_id=document["brief_id"],
+            brief_version=document["brief_version"],
+            created_at=document["created_at"],
+            expires_at=document["expires_at"],
+        )
+        async for document in cursor
+    ]
+
+
+async def revoke_share_by_id(
+    brief_id: str,
+    share_id: str,
+    session_id: str,
+) -> None:
+    """Revoke an owned share without needing its public token."""
+
+    await require_brief(brief_id, session_id)
+
+    result = await get_shares_collection().update_one(
+        {
+            "_id": share_id,
+            "brief_id": brief_id,
+            "session_id": session_id,
+        },
+        {
+            "$set": {
+                "revoked": True,
+                "revoked_at": datetime.now(timezone.utc),
+            }
+        },
+    )
+
+    if result.matched_count == 0:
+        raise APIError(
+            status_code=404,
+            code="NOT_FOUND",
+            message="Share link not found.",
+        )

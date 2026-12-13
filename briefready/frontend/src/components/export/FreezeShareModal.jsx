@@ -34,6 +34,7 @@ export function FreezeShareModal({
   frozenSnapshot,
   justFrozen = false,
   shareLinks = [],
+  loadingShares = false,
   freezing = false,
   creatingShare = false,
   revokingToken = null,
@@ -167,7 +168,7 @@ export function FreezeShareModal({
                 <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted leading-relaxed">
                   {frozenSnapshot
                     ? `Your previous frozen snapshot was captured at v${frozenSnapshot.brief_version}. Freezing v${workingVersion} saves an updated immutable snapshot with a new SHA-256 integrity hash.`
-                    : `Freezing records an immutable snapshot of v${workingVersion} (normalised client message, verified quotes, structured brief, checklist, and open questions) as the project's baseline. Future edits to the working brief remain possible without altering this frozen baseline.`}
+                    : `Freezing records an immutable snapshot of v${workingVersion} (normalised client message, verified quotes, structured brief, checklist, and open questions) as the project's baseline. Future edits remain possible without changing this baseline. Freezing records scope; it does not establish client approval or a signed agreement.`}
                 </p>
               </div>
 
@@ -268,7 +269,7 @@ export function FreezeShareModal({
 
               <button
                 type="button"
-                disabled={creatingShare}
+                disabled={creatingShare || loadingShares}
                 onClick={() => onCreateShare?.(frozenSnapshot.freeze_id, expiresInHours)}
                 className="liquid-glass-primary min-h-[40px] px-4 py-2 rounded-full text-label-sm text-light-on-primary dark:text-dark-on-primary inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 sm:self-end"
               >
@@ -287,6 +288,12 @@ export function FreezeShareModal({
             </div>
           )}
 
+          {loadingShares && (
+            <p role="status" className="text-label-sm">
+              Loading active share links...
+            </p>
+          )}
+
           {shareLinks.length > 0 && (
             <div className="flex flex-col gap-2 pt-2 border-t border-light-outline dark:border-dark-outline">
               <span className="text-label-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
@@ -296,7 +303,7 @@ export function FreezeShareModal({
                 const fullUrl = `${window.location.origin}${share.share_path}`;
                 return (
                   <div
-                    key={share.token}
+                    key={share.share_id || share.token}
                     className="rounded-lg border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface p-3 flex flex-col gap-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-label-sm">
@@ -310,14 +317,17 @@ export function FreezeShareModal({
                     </div>
 
                     <code className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface break-all bg-light-surface-muted/60 dark:bg-dark-surface-muted/60 px-2.5 py-1.5 rounded">
-                      {fullUrl}
+                      {share.share_path
+                        ? fullUrl
+                        : 'Original URL unavailable. Revoke and generate a replacement if needed.'}
                     </code>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => handleCopyShareUrl(share)}
+                          disabled={!share.share_path || loadingShares}
+                            onClick={() => handleCopyShareUrl(share)}
                           className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-1 cursor-pointer"
                         >
                           {copiedToken === share.token ? (
@@ -328,23 +338,23 @@ export function FreezeShareModal({
                           {copiedToken === share.token ? 'Copied' : 'Copy link'}
                         </button>
                         <a
-                          href={share.share_path}
+                          href={share.share_path || undefined}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-primary dark:text-dark-primary inline-flex items-center gap-1"
                         >
-                          Open <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                          {share.share_path ? 'Open' : 'URL unavailable'} <ExternalLink className="w-3 h-3" aria-hidden="true" />
                         </a>
                       </div>
 
                       <button
                         type="button"
-                        disabled={revokingToken === share.token}
-                        onClick={() => onRevokeShare?.(share.token)}
+                        disabled={loadingShares || revokingToken !== null}
+                        onClick={() => onRevokeShare?.(share)}
                         className="px-3 py-1 rounded-full text-label-sm text-missing-text dark:text-missing-highlight hover:bg-missing-tint/70 dark:hover:bg-dark-surface-muted inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        {revokingToken === share.token ? 'Revoking...' : 'Revoke'}
+                        {revokingToken === (share.share_id || share.token) ? 'Revoking...' : 'Revoke'}
                       </button>
                     </div>
                   </div>

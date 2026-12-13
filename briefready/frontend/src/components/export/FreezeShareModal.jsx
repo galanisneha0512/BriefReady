@@ -168,7 +168,7 @@ export function FreezeShareModal({
                 <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted leading-relaxed">
                   {frozenSnapshot
                     ? `Your previous frozen snapshot was captured at v${frozenSnapshot.brief_version}. Freezing v${workingVersion} saves an updated immutable snapshot with a new SHA-256 integrity hash.`
-                    : `Freezing records an immutable snapshot of v${workingVersion} (normalised client message, verified quotes, structured brief, checklist, and open questions) as the project's baseline. Future edits to the working brief remain possible without altering this frozen baseline.`}
+                    : `Freezing records an immutable snapshot of v${workingVersion} (normalised client message, verified quotes, structured brief, checklist, and open questions) as the project's baseline. Future edits remain possible without changing this baseline. Freezing records scope; it does not establish client approval or a signed agreement.`}
                 </p>
               </div>
 

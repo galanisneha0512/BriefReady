@@ -170,11 +170,11 @@ export function ConflictsPanel({
           <CheckCircle2 className="w-6 h-6 text-confirmed-text shrink-0 mt-0.5" aria-hidden="true" />
           <div>
             <h3 className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface">
-              Clear to proceed &mdash; no conflicting constraints found
+              No conflicting constraints detected
             </h3>
             <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted mt-0.5">
               Client statements across scope, timeline, and budget in v{brief?.version || 1} align
-              without direct contradictions.
+              without detected direct contradictions. Missing requirements may still prevent a reliable quote.
             </p>
           </div>
         </section>

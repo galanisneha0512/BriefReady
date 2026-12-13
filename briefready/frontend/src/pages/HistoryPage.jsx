@@ -135,7 +135,7 @@ export function HistoryPage({ onNotify }) {
               </span>
               {isDemoOnly && (
                 <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  &middot; Showing local demo session
+                  &middot; Server unavailable — showing local demo briefs only
                 </span>
               )}
             </div>
@@ -441,7 +441,7 @@ export function HistoryPage({ onNotify }) {
             </h2>
             <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted mb-6">
               &ldquo;{pendingDelete.title || pendingDelete.preview}&rdquo; will be permanently
-              removed from this session.
+              removed from this session. Its public share links will stop working.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="glass" onClick={() => setPendingDelete(null)}>

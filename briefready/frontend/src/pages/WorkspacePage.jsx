@@ -667,7 +667,7 @@ function WorkspaceContent({ id, onNotify }) {
                     {brief.is_demo && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
                         <Sparkles className="w-3 h-3" aria-hidden="true" />
-                        Demo preview
+                        Demo preview — simulated results
                       </span>
                     )}
                   </nav>
@@ -683,7 +683,7 @@ function WorkspaceContent({ id, onNotify }) {
               <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex flex-col gap-1.5 min-w-0">
                   <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                    Click any highlighted quote or audit item to inspect verbatim offsets.
+                    Review the audit, clarify open decisions in Questions, then merge client replies. Open Project Insights before freezing your scope.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button

@@ -178,7 +178,7 @@ export function HomePage({ onNotify }) {
     const demoBrief = buildDemoBriefForText(message, projectType);
     saveLocalDemoBrief(demoBrief);
     setAnalyzeError(null);
-    onNotify?.('Opened verified demo workspace');
+    onNotify?.('Opened simulated demo workspace — no live AI analysis');
     navigate(`/workspace/${encodeURIComponent(demoBrief.id)}`, { state: { brief: demoBrief } });
   };
 

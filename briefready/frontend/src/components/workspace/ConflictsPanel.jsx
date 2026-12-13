@@ -35,6 +35,7 @@ export function ConflictsPanel({
   brief,
   report,
   loading = false,
+  reloading = false,
   error = null,
   onReload,
   onInspectQuoteInWorkspace,
@@ -157,11 +158,15 @@ export function ConflictsPanel({
 
         <button
           type="button"
+          disabled={reloading}
           onClick={onReload}
-          className="liquid-glass px-3.5 py-2 rounded-full text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-1.5 cursor-pointer"
+          className="liquid-glass px-3.5 py-2 rounded-full text-label-sm font-semibold text-light-primary dark:text-dark-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
-          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-          Re-check
+          <RefreshCw
+            className={`w-3.5 h-3.5 ${reloading ? 'animate-spin' : ''}`}
+            aria-hidden="true"
+          />
+          {reloading ? 'Checking...' : 'Re-check'}
         </button>
       </section>
 

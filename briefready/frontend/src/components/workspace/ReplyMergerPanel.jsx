@@ -109,7 +109,7 @@ export function ReplyMergerPanel({
 
   return (
     <section className="bg-light-surface dark:bg-dark-surface border border-light-primary/35 dark:border-dark-primary/35 rounded-xl p-4 sm:p-5 flex flex-col gap-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <span className="w-8 h-8 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-primary dark:text-dark-primary flex items-center justify-center shrink-0 mt-0.5">
             <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
@@ -134,7 +134,7 @@ export function ReplyMergerPanel({
           <button
             type="button"
             onClick={() => setComposerOpen((prev) => !prev)}
-            className="liquid-glass px-3.5 py-2 rounded-full text-label-sm font-semibold text-light-primary dark:text-dark-primary inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            className="liquid-glass px-3.5 py-2 rounded-full text-label-sm font-semibold text-light-primary dark:text-dark-primary inline-flex items-center justify-center gap-1.5 self-start sm:self-auto shrink-0 cursor-pointer"
           >
             <span>{isExpanded ? 'Hide reply box' : 'Paste client reply'}</span>
             <ChevronDown

@@ -44,7 +44,7 @@ export function Navbar({
 
   return (
     <>
-      <header className="no-print sticky top-3 md:top-4 z-40 px-4 sm:px-6 lg:px-8 pt-3 md:pt-4">
+      <header className="no-print sticky top-0 md:top-4 z-40 px-4 sm:px-6 lg:px-8 pt-3 pb-1.5 md:pt-4 md:pb-0 bg-light-background/90 dark:bg-dark-background/90 backdrop-blur-md md:bg-transparent md:backdrop-blur-none">
         <nav
           aria-label="Primary navigation"
           className="liquid-glass solid-navigation max-w-[1200px] mx-auto h-16 px-4 md:px-6 rounded-full flex items-center justify-between gap-3 transition-all duration-standard"

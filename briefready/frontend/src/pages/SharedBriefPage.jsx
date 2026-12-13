@@ -265,23 +265,24 @@ export function SharedBriefPage({ onNotify }) {
           </aside>
 
           <section className="min-w-0 lg:col-span-7 flex flex-col gap-4">
-            <div className="liquid-glass solid-navigation rounded-full p-1 inline-flex items-center gap-1 self-start">
+            <div className="liquid-glass solid-navigation rounded-full p-1 grid grid-cols-3 sm:inline-flex items-center gap-1 w-full sm:w-auto self-start">
               {[
-                ['brief', 'Locked Brief & Checklist'],
-                ['audit', 'Verified Audit'],
-                ['questions', 'Open Questions'],
-              ].map(([key, label]) => (
+                ['brief', 'Brief', 'Locked Brief & Checklist'],
+                ['audit', 'Audit', 'Verified Audit'],
+                ['questions', 'Questions', 'Open Questions'],
+              ].map(([key, shortLabel, fullLabel]) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setActiveTab(key)}
-                  className={`px-4 py-2 rounded-full text-label-sm cursor-pointer transition-colors ${
+                  className={`min-h-[38px] sm:min-h-0 px-2 sm:px-4 py-2 rounded-full text-label-sm text-center cursor-pointer transition-colors ${
                     activeTab === key
                       ? 'liquid-glass text-light-on-surface dark:text-dark-on-surface font-semibold'
                       : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
                   }`}
                 >
-                  {label}
+                  <span className="sm:hidden">{shortLabel}</span>
+                  <span className="hidden sm:inline">{fullLabel}</span>
                 </button>
               ))}
             </div>

@@ -53,25 +53,79 @@ export function getAllAuditItems(brief) {
 }
 
 /**
- * Slice rawText using verified [start, end) offsets without duplicating overlapping spans.
- * Always operates on the normalised raw_text returned by the API so indices align.
+ * Return a human-friendly source label for a source_id (null -> Initial message).
  */
-export function buildHighlightSegments(rawText, items, filterStatus = 'all') {
+export function getMessageSourceLabel(brief, sourceId) {
+  if (!sourceId) return 'Initial message';
+  const idx = (brief?.messages || []).findIndex((m) => m.id === sourceId);
+  return idx >= 0 ? `Follow-up reply #${idx + 1}` : sourceId;
+}
+
+/**
+ * Slice rawText using verified [start, end) offsets without duplicating overlapping spans.
+ * Filters items to the specified sourceId (null = initial raw_text, string = MessageSource.id).
+ * Always operates on the normalised raw_text returned by the API so Unicode code-point indices align.
+ */
+export function buildHighlightSegments(
+  rawText,
+  items,
+  filterStatus = 'all',
+  sourceId = null,
+  activeQuoteSpan = null
+) {
   const text = Array.from(rawText || '');
-  const valid = (items || [])
-    .filter((item) => {
-      if (!item || !item.verified) return false;
-      if (item.status !== 'confirmed' && item.status !== 'unclear') return false;
-      if (filterStatus !== 'all' && item.status !== filterStatus) return false;
-      return (
-        typeof item.start === 'number' &&
-        typeof item.end === 'number' &&
-        item.start >= 0 &&
-        item.end > item.start &&
-        item.end <= text.length
-      );
-    })
-    .sort((a, b) => a.start - b.start || b.end - a.end);
+  const targetSource = sourceId ?? null;
+
+  const baseItems = (items || []).filter((item) => {
+    if (!item || !item.verified) return false;
+    if ((item.source_id ?? null) !== targetSource) return false;
+    if (item.status !== 'confirmed' && item.status !== 'unclear') return false;
+    if (filterStatus !== 'all' && item.status !== filterStatus) return false;
+    return (
+      typeof item.start === 'number' &&
+      typeof item.end === 'number' &&
+      item.start >= 0 &&
+      item.end > item.start &&
+      item.end <= text.length
+    );
+  });
+
+  const hasMatchingActiveQuote =
+    activeQuoteSpan &&
+    (activeQuoteSpan.source_id ?? null) === targetSource &&
+    typeof activeQuoteSpan.start === 'number' &&
+    typeof activeQuoteSpan.end === 'number' &&
+    activeQuoteSpan.end > activeQuoteSpan.start &&
+    activeQuoteSpan.end <= text.length;
+
+  // If a conflict quote span is selected and isn't already represented by an identical item span,
+  // prioritize it so the conflict highlight is never hidden behind a broader overlapping span.
+  let pool = baseItems;
+  if (hasMatchingActiveQuote) {
+    const exactMatch = baseItems.find(
+      (i) => i.start === activeQuoteSpan.start && i.end === activeQuoteSpan.end
+    );
+    if (!exactMatch) {
+      const transient = {
+        id: activeQuoteSpan.id || '__conflict_quote__',
+        label: activeQuoteSpan.label || 'Conflict quote',
+        status: 'unclear',
+        verified: true,
+        start: activeQuoteSpan.start,
+        end: activeQuoteSpan.end,
+        source_id: targetSource,
+        isTransientQuote: true,
+      };
+      pool = [
+        transient,
+        ...baseItems.filter(
+          (i) => i.end <= transient.start || i.start >= transient.end
+        ),
+      ];
+    }
+  }
+
+  const valid = pool.slice().sort((a, b) => a.start - b.start || b.end - a.end);
 
   const segments = [];
   let cursor = 0;
@@ -94,7 +148,7 @@ export function buildHighlightSegments(rawText, items, filterStatus = 'all') {
   return segments;
 }
 
-function getResolvedEditTracking(brief) {
+export function getResolvedEditTracking(brief) {
   const resolvedItemIds = new Set();
   const extraResolvedByCategory = {};
 

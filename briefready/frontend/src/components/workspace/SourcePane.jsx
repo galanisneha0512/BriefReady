@@ -1,12 +1,87 @@
 import React, { useMemo, useState } from 'react';
-import { Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { buildHighlightSegments, computePillarBreakdown } from '../../utils/highlight';
+import { Lock, MessageSquarePlus, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { formatTimestamp } from '../../utils/exportBrief';
+import {
+  buildHighlightSegments,
+  computePillarBreakdown,
+  getMessageSourceLabel,
+} from '../../utils/highlight';
+
+function renderHighlightedSpans({
+  segments,
+  sourceId,
+  activeItemId,
+  activeQuoteSpan,
+  hasSelection,
+  showOffsets,
+  onSelectQuote,
+  quoteRefs,
+}) {
+  return segments.map((seg, idx) => {
+    if (!seg.item) {
+      return <React.Fragment key={`plain-${idx}`}>{seg.text}</React.Fragment>;
+    }
+    const item = seg.item;
+    const isTransient = Boolean(item.isTransientQuote);
+    const isActive =
+      isTransient ||
+      activeItemId === item.id ||
+      (activeQuoteSpan &&
+        (activeQuoteSpan.source_id ?? null) === (sourceId ?? null) &&
+        activeQuoteSpan.start === item.start &&
+        activeQuoteSpan.end === item.end);
+    const markClass = item.status === 'confirmed' ? 'mark-green' : 'mark-amber';
+    const stateClass = isActive ? 'mark-active' : hasSelection ? 'mark-dimmed' : '';
+    const refKey = isTransient ? '__conflict_quote__' : item.id;
+
+    return (
+      <React.Fragment key={`${item.id}-${item.start}`}>
+        <span
+          ref={(el) => {
+            if (quoteRefs) {
+              quoteRefs.current[refKey] = el;
+              if (
+                activeQuoteSpan &&
+                (activeQuoteSpan.source_id ?? null) === (sourceId ?? null) &&
+                activeQuoteSpan.start === item.start &&
+                activeQuoteSpan.end === item.end
+              ) {
+                quoteRefs.current.__conflict_quote__ = el;
+              }
+            }
+          }}
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (!isTransient) onSelectQuote(item.id);
+          }}
+          onKeyDown={(e) => {
+            if (!isTransient && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              onSelectQuote(item.id);
+            }
+          }}
+          title={`${item.label} \u00b7 ${
+            item.status === 'confirmed' ? 'Confirmed' : 'Unclear'
+          }`}
+          className={`${markClass} ${stateClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary`}
+        >
+          {seg.text}
+        </span>
+        {showOffsets && (
+          <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mx-1 select-none">
+            [{item.start}-{item.end}]
+          </span>
+        )}
+      </React.Fragment>
+    );
+  });
+}
 
 /**
- * Left-hand pinned source document pane rendering normalised raw_text with interactive
- * quote highlights (green = confirmed, amber = unclear), non-overlapping filter footer,
- * six-pillar readiness breakdown, and verifier proof strip.
- * Props: brief, rawText, items, activeItemId, activeItem, onSelectQuote, quoteRefs.
+ * Left-hand pinned source document pane (Round 2 layout preserved).
+ * Renders the single Round 2 paper card for initial messages, and neatly appends
+ * merged follow-up reply blocks when brief.messages[] is non-empty.
  */
 export function SourcePane({
   brief,
@@ -14,28 +89,61 @@ export function SourcePane({
   items,
   activeItemId,
   activeItem,
+  activeQuoteSpan = null,
   onSelectQuote,
   quoteRefs,
 }) {
   const [highlightFilter, setHighlightFilter] = useState('all');
   const [showOffsets, setShowOffsets] = useState(false);
 
-  const segments = useMemo(
-    () => buildHighlightSegments(rawText, items, highlightFilter),
-    [rawText, items, highlightFilter]
+  const initialSegments = useMemo(
+    () =>
+      buildHighlightSegments(
+        rawText,
+        items,
+        highlightFilter,
+        null,
+        activeQuoteSpan
+      ),
+    [rawText, items, highlightFilter, activeQuoteSpan]
   );
 
+  const messages = useMemo(() => brief?.messages || [], [brief?.messages]);
+  const replySegmentsById = useMemo(() => {
+    const map = {};
+    for (const msg of messages) {
+      map[msg.id] = buildHighlightSegments(
+        msg.raw_text,
+        items,
+        highlightFilter,
+        msg.id,
+        activeQuoteSpan
+      );
+    }
+    return map;
+  }, [messages, items, highlightFilter, activeQuoteSpan]);
+
   const pillars = useMemo(() => computePillarBreakdown(brief), [brief]);
-  const hasSelection = activeItemId !== null;
+  const hasSelection = activeItemId !== null || activeQuoteSpan !== null;
 
   const verifiedCount =
     (brief?.confirmed_items || []).filter((i) => i.verified).length +
     (brief?.unclear_items || []).filter((i) => i.verified).length;
   const proof = brief?.verification_proof;
   const blockedCount =
-    proof?.unverified_items ??
-    (brief?.unverified_items || []).length;
+    proof?.unverified_items ?? (brief?.unverified_items || []).length;
   const totalProposed = verifiedCount + blockedCount;
+
+  const selectedEvidence = activeQuoteSpan
+    ? {
+        label: activeQuoteSpan.label || 'Conflict quote',
+        verified: true,
+        start: activeQuoteSpan.start,
+        end: activeQuoteSpan.end,
+        source_id: activeQuoteSpan.source_id ?? null,
+        reason: activeQuoteSpan.explanation || null,
+      }
+    : activeItem;
 
   return (
     <div className="flex flex-col gap-4">
@@ -50,50 +158,55 @@ export function SourcePane({
           </span>
         </div>
 
-        <div className="p-4 sm:p-6 max-h-[300px] lg:max-h-[320px] overflow-y-auto font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface leading-loose whitespace-pre-wrap">
+        <div className="p-4 sm:p-6 max-h-[300px] lg:max-h-[340px] overflow-y-auto font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface leading-loose whitespace-pre-wrap">
           &ldquo;
           <span>
-            {segments.map((seg, idx) => {
-              if (!seg.item) {
-                return <React.Fragment key={`plain-${idx}`}>{seg.text}</React.Fragment>;
-              }
-              const item = seg.item;
-              const isActive = activeItemId === item.id;
-              const markClass = item.status === 'confirmed' ? 'mark-green' : 'mark-amber';
-              const stateClass = isActive ? 'mark-active' : hasSelection ? 'mark-dimmed' : '';
-
-              return (
-                <React.Fragment key={item.id}>
-                  <span
-                    ref={(el) => {
-                      if (quoteRefs) {
-                        quoteRefs.current[item.id] = el;
-                      }
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onSelectQuote(item.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectQuote(item.id);
-                      }
-                    }}
-                    title={`${item.label} \u00b7 ${item.status === 'confirmed' ? 'Confirmed' : 'Unclear'}`}
-                    className={`${markClass} ${stateClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary`}
-                  >
-                    {seg.text}
-                  </span>
-                  {showOffsets && (
-                    <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mx-1 select-none">
-                      [{item.start}-{item.end}]
-                    </span>
-                  )}
-                </React.Fragment>
-              );
+            {renderHighlightedSpans({
+              segments: initialSegments,
+              sourceId: null,
+              activeItemId,
+              activeQuoteSpan,
+              hasSelection,
+              showOffsets,
+              onSelectQuote,
+              quoteRefs,
             })}
           </span>
           &rdquo;
+
+          {messages.map((msg, idx) => (
+            <div
+              key={msg.id}
+              className="mt-4 pt-4 border-t border-dashed border-light-outline dark:border-dark-outline"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2 font-body text-label-sm text-light-primary dark:text-dark-primary">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  Follow-up reply #{idx + 1}
+                  {msg.received_at ? ` \u00b7 ${formatTimestamp(msg.received_at)}` : ''}
+                </span>
+                <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  {Array.from(msg.raw_text || '').length} chars
+                </span>
+              </div>
+              <div>
+                &ldquo;
+                <span>
+                  {renderHighlightedSpans({
+                    segments: replySegmentsById[msg.id] || [],
+                    sourceId: msg.id,
+                    activeItemId,
+                    activeQuoteSpan,
+                    hasSelection,
+                    showOffsets,
+                    onSelectQuote,
+                    quoteRefs,
+                  })}
+                </span>
+                &rdquo;
+              </div>
+            </div>
+          ))}
         </div>
 
         {/* Clean non-overlapping Highlight Filter & Offset Bar */}
@@ -101,7 +214,9 @@ export function SourcePane({
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
-              onClick={() => setHighlightFilter((f) => (f === 'confirmed' ? 'all' : 'confirmed'))}
+              onClick={() =>
+                setHighlightFilter((f) => (f === 'confirmed' ? 'all' : 'confirmed'))
+              }
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm cursor-pointer transition-colors ${
                 highlightFilter === 'confirmed'
                   ? 'bg-confirmed-tint dark:bg-dark-surface text-confirmed dark:text-confirmed-highlight ring-1 ring-confirmed-text/40'
@@ -114,7 +229,9 @@ export function SourcePane({
 
             <button
               type="button"
-              onClick={() => setHighlightFilter((f) => (f === 'unclear' ? 'all' : 'unclear'))}
+              onClick={() =>
+                setHighlightFilter((f) => (f === 'unclear' ? 'all' : 'unclear'))
+              }
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm cursor-pointer transition-colors ${
                 highlightFilter === 'unclear'
                   ? 'bg-unclear-tint dark:bg-dark-surface text-unclear dark:text-unclear-highlight ring-1 ring-unclear/40'
@@ -138,24 +255,27 @@ export function SourcePane({
 
       {/* Selected Evidence Preview + 6-Pillar Readiness Breakdown + Verifier Proof */}
       <div className="liquid-glass rounded-lg p-4 flex flex-col gap-3">
-        {activeItem ? (
+        {selectedEvidence ? (
           <div className="pb-3 border-b border-light-outline dark:border-dark-outline">
-            <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
               <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                 Selected evidence
+                {selectedEvidence.source_id
+                  ? ` \u00b7 ${getMessageSourceLabel(brief, selectedEvidence.source_id)}`
+                  : ''}
               </span>
               <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                {activeItem.verified && activeItem.start !== null
-                  ? `chars ${activeItem.start}\u2013${activeItem.end}`
+                {selectedEvidence.verified && selectedEvidence.start !== null
+                  ? `chars ${selectedEvidence.start}\u2013${selectedEvidence.end}`
                   : 'not in message'}
               </span>
             </div>
             <p className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface">
-              {activeItem.label}
+              {selectedEvidence.label}
             </p>
-            {activeItem.reason && (
+            {selectedEvidence.reason && (
               <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mt-1">
-                {activeItem.reason}
+                {selectedEvidence.reason}
               </p>
             )}
           </div>
@@ -227,14 +347,27 @@ export function SourcePane({
             {blockedCount} blocked
           </span>
           {proof && (
-            <div className="w-full flex flex-wrap gap-x-3 gap-y-1 text-light-on-surface-muted dark:text-dark-on-surface-muted">
-              <span>{proof.exact_matches} exact</span>
-              <span>{proof.tolerant_matches} formatting-tolerant</span>
-              <span>
-                {proof.normalization_changed
-                  ? 'Input normalised'
-                  : 'Input unchanged'}
-              </span>
+            <div className="w-full flex flex-col gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              <div className="flex flex-wrap gap-x-3 gap-y-1">
+                <span>{proof.exact_matches} exact</span>
+                <span>{proof.tolerant_matches} formatting-tolerant</span>
+                <span>
+                  {proof.normalization_changed ? 'Input normalised' : 'Input unchanged'}
+                </span>
+              </div>
+              {brief?.normalization?.changed && brief?.normalization?.changes?.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {brief.normalization.changes.map((chg, idx) => (
+                    <span
+                      key={`${chg.kind || 'norm'}-${idx}`}
+                      className="px-2 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                    >
+                      {chg.label}
+                      {chg.count > 1 ? ` (\u00d7${chg.count})` : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

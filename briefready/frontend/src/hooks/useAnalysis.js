@@ -1,18 +1,38 @@
 import { useCallback, useState } from 'react';
 import {
   ApiClientError,
-  DEMO_BRIEF_ID,
   analyzeRequest,
+  applyReplyProposal as apiApplyReply,
+  createShareLink as apiCreateShareLink,
   deleteBrief as apiDeleteBrief,
+  freezeBrief as apiFreezeBrief,
+  generatePlan as apiGeneratePlan,
   getBrief as apiGetBrief,
+  getConflicts as apiGetConflicts,
+  getPlan as apiGetPlan,
+  getSharedBrief as apiGetSharedBrief,
   listBriefs as apiListBriefs,
+  proposeReply as apiProposeReply,
+  rejectReplyProposal as apiRejectReply,
+  revokeShareLink as apiRevokeShareLink,
   updateBrief as apiUpdateBrief,
   deleteLocalDemoBrief,
   getLocalDemoBrief,
+  isDemoId,
   loadLocalDemoBriefs,
   saveLocalDemoBrief,
 } from '../api/client';
-import { getBriefTitle } from '../utils/highlight';
+import {
+  applyDemoMergeProposal,
+  buildDemoConflicts,
+  buildDemoMergeProposal,
+  buildDemoPlan,
+  createDemoShareLink,
+  freezeDemoBrief,
+  getDemoSharedBrief,
+  revokeDemoShareLink,
+} from '../utils/demoRound3';
+import { computeLiveReadiness, getBriefTitle } from '../utils/highlight';
 
 /**
  * Hook encapsulating API calls + seamless Demo Mode persistence for BriefReady.
@@ -23,11 +43,11 @@ export function useAnalysis() {
 
   const clearError = useCallback(() => setError(null), []);
 
-  const analyze = useCallback(async (rawText, projectType, signal) => {
+  const analyze = useCallback(async (rawText, projectType, signal, idempotencyKey) => {
     setLoading(true);
     setError(null);
     try {
-      const brief = await analyzeRequest(rawText, projectType, signal);
+      const brief = await analyzeRequest(rawText, projectType, signal, idempotencyKey);
       return brief;
     } catch (err) {
       if (err?.name === 'AbortError') return null;
@@ -46,7 +66,7 @@ export function useAnalysis() {
     setLoading(true);
     setError(null);
     try {
-      if (briefId === DEMO_BRIEF_ID || String(briefId).startsWith('demo-')) {
+      if (isDemoId(briefId)) {
         return getLocalDemoBrief(briefId);
       }
       return await apiGetBrief(briefId);
@@ -63,24 +83,31 @@ export function useAnalysis() {
   }, []);
 
   const patchBrief = useCallback(async (briefId, patch, currentBrief) => {
-    if (briefId === DEMO_BRIEF_ID || String(briefId).startsWith('demo-') || currentBrief?.is_demo) {
+    if (isDemoId(briefId, currentBrief)) {
       const now = new Date().toISOString();
-      const nextBrief = {
+      const nextBriefBase = {
         ...currentBrief,
+        version: (currentBrief?.version || 1) + 1,
         ...(patch.editable_brief ? { editable_brief: patch.editable_brief } : {}),
         ...(patch.checklist ? { checklist: patch.checklist } : {}),
         revisions: [
           ...(currentBrief?.revisions || []),
           {
             saved_at: now,
+            version: currentBrief?.version || 1,
             editable_brief: currentBrief?.editable_brief || {},
             checklist: currentBrief?.checklist || [],
+            readiness: currentBrief?.readiness || null,
           },
         ],
       };
+      const nextBrief = {
+        ...nextBriefBase,
+        readiness: computeLiveReadiness({ ...nextBriefBase, is_demo: true }),
+      };
       return saveLocalDemoBrief(nextBrief);
     }
-    return apiUpdateBrief(briefId, patch);
+    return apiUpdateBrief(briefId, patch, currentBrief?.version ?? null);
   }, []);
 
   const fetchHistory = useCallback(async () => {
@@ -90,7 +117,6 @@ export function useAnalysis() {
       const res = await apiListBriefs();
       return { briefs: res?.briefs || [], isDemoOnly: false };
     } catch {
-      // Fall back to locally stored demo briefs if backend/MongoDB isn't running
       const demos = loadLocalDemoBriefs().map((b) => ({
         id: b.id,
         created_at: b.created_at,
@@ -112,11 +138,122 @@ export function useAnalysis() {
   }, []);
 
   const removeBrief = useCallback(async (briefId, isDemo = false) => {
-    if (isDemo || briefId === DEMO_BRIEF_ID || String(briefId).startsWith('demo-')) {
+    if (isDemo || isDemoId(briefId)) {
       deleteLocalDemoBrief(briefId);
       return;
     }
     await apiDeleteBrief(briefId);
+  }, []);
+
+  const submitReplyProposal = useCallback(
+    async (briefId, replyText, currentBrief, idempotencyKey) => {
+      if (isDemoId(briefId, currentBrief)) {
+        return buildDemoMergeProposal(currentBrief, replyText);
+      }
+      return apiProposeReply(
+        briefId,
+        replyText,
+        currentBrief?.version ?? null,
+        idempotencyKey
+      );
+    },
+    []
+  );
+
+  const approveReplyProposal = useCallback(
+    async (briefId, proposal, approvedChangeIds, currentBrief) => {
+      if (isDemoId(briefId, currentBrief)) {
+        const nextBrief = applyDemoMergeProposal(
+          currentBrief,
+          proposal,
+          approvedChangeIds
+        );
+        return saveLocalDemoBrief(nextBrief);
+      }
+      return apiApplyReply(
+        briefId,
+        proposal.proposal_id,
+        approvedChangeIds,
+        currentBrief?.version ?? null
+      );
+    },
+    []
+  );
+
+  const dismissReplyProposal = useCallback(
+    async (briefId, proposalId, currentBrief) => {
+      if (isDemoId(briefId, currentBrief)) {
+        return { proposal_id: proposalId, status: 'rejected' };
+      }
+      return apiRejectReply(briefId, proposalId, currentBrief?.version ?? null);
+    },
+    []
+  );
+
+  const fetchPlan = useCallback(async (briefId, currentBrief) => {
+    if (isDemoId(briefId, currentBrief)) {
+      return buildDemoPlan(currentBrief);
+    }
+    return apiGetPlan(briefId);
+  }, []);
+
+  const createPlan = useCallback(async (briefId, currentBrief) => {
+    if (isDemoId(briefId, currentBrief)) {
+      return buildDemoPlan(currentBrief);
+    }
+    return apiGeneratePlan(briefId, currentBrief?.version ?? null);
+  }, []);
+
+  const fetchConflicts = useCallback(async (briefId, currentBrief) => {
+    if (isDemoId(briefId, currentBrief)) {
+      return buildDemoConflicts(currentBrief);
+    }
+    return apiGetConflicts(briefId);
+  }, []);
+
+  const freezeScope = useCallback(async (briefId, currentBrief) => {
+    if (isDemoId(briefId, currentBrief)) {
+      return freezeDemoBrief(currentBrief);
+    }
+    return apiFreezeBrief(briefId, currentBrief?.version ?? null);
+  }, []);
+
+  const createShare = useCallback(
+    async (briefId, freezeId, expiresInHours, currentBrief) => {
+      if (isDemoId(briefId, currentBrief)) {
+        return createDemoShareLink(currentBrief, freezeId, expiresInHours);
+      }
+      return apiCreateShareLink(
+        briefId,
+        freezeId,
+        expiresInHours,
+        currentBrief?.version ?? null
+      );
+    },
+    []
+  );
+
+  const revokeShare = useCallback(async (token, currentBrief) => {
+    if (String(token || '').startsWith('demo-share-') || currentBrief?.is_demo) {
+      revokeDemoShareLink(token);
+      return;
+    }
+    await apiRevokeShareLink(token);
+  }, []);
+
+  const fetchSharedBrief = useCallback(async (token) => {
+    if (String(token || '').startsWith('demo-share-')) {
+      const found = getDemoSharedBrief(token);
+      if (!found) {
+        throw new ApiClientError(
+          404,
+          'SHARE_UNAVAILABLE',
+          'This share link is invalid, expired or revoked.'
+        );
+      }
+      return found;
+    }
+    return apiGetSharedBrief(token);
   }, []);
 
   return {
@@ -128,5 +265,15 @@ export function useAnalysis() {
     patchBrief,
     fetchHistory,
     removeBrief,
+    submitReplyProposal,
+    approveReplyProposal,
+    dismissReplyProposal,
+    fetchPlan,
+    createPlan,
+    fetchConflicts,
+    freezeScope,
+    createShare,
+    revokeShare,
+    fetchSharedBrief,
   };
 }

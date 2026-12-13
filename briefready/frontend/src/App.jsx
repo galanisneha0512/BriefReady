@@ -2,15 +2,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Route, Routes, useNavigate } from "react-router-dom";
 import { Navbar } from "./components/common/Navbar";
 import { ShortcutsModal } from "./components/common/ShortcutsModal";
+import { BriefWorkspaceProvider } from "./context/BriefWorkspaceContext";
+import { useBriefWorkspace } from "./context/briefWorkspaceStore";
 import { useSession } from "./hooks/useSession";
 import { HistoryPage } from "./pages/HistoryPage";
 import { HomePage } from "./pages/HomePage";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { ProjectInsightsPage } from "./pages/ProjectInsightsPage";
+import { SharedBriefPage } from "./pages/SharedBriefPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
 
 function AppShell() {
   const navigate = useNavigate();
+  const { activeBriefId } = useBriefWorkspace();
   const { theme, toggleTheme, reduceGlass, toggleReduceGlass } = useSession();
 
   const [isOffline, setIsOffline] = useState(
@@ -44,7 +49,7 @@ function AppShell() {
     };
   }, []);
 
-  // Global shortcuts: ? for modal, G then H/N/W to navigate, Esc to close modal
+  // Global shortcuts: ? for modal, G then H/N/W/I to navigate, Esc to close modal
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -68,6 +73,7 @@ function AppShell() {
         gPressedRef.current = Date.now();
       } else if (Date.now() - gPressedRef.current < 1200) {
         const lower = e.key.toLowerCase();
+        const targetBrief = encodeURIComponent(activeBriefId || "demo");
         if (lower === "h") {
           gPressedRef.current = 0;
           navigate("/history");
@@ -76,13 +82,16 @@ function AppShell() {
           navigate("/");
         } else if (lower === "w") {
           gPressedRef.current = 0;
-          navigate("/workspace/demo");
+          navigate(`/workspace/${targetBrief}`);
+        } else if (lower === "i") {
+          gPressedRef.current = 0;
+          navigate(`/insights/${targetBrief}`);
         }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate]);
+  }, [navigate, activeBriefId]);
 
   return (
     <div className="min-h-screen relative overflow-x-clip bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body transition-colors duration-standard">
@@ -124,8 +133,20 @@ function AppShell() {
           path="/workspace/:id"
           element={<WorkspacePage onNotify={showPill} />}
         />
+        <Route
+          path="/insights"
+          element={<ProjectInsightsPage onNotify={showPill} />}
+        />
+        <Route
+          path="/insights/:id"
+          element={<ProjectInsightsPage onNotify={showPill} />}
+        />
         <Route path="/history" element={<HistoryPage onNotify={showPill} />} />
         <Route path="/how-it-works" element={<HowItWorksPage />} />
+        <Route
+          path="/shared/:token"
+          element={<SharedBriefPage onNotify={showPill} />}
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
 
@@ -138,5 +159,9 @@ function AppShell() {
 }
 
 export default function App() {
-  return <AppShell />;
+  return (
+    <BriefWorkspaceProvider>
+      <AppShell />
+    </BriefWorkspaceProvider>
+  );
 }

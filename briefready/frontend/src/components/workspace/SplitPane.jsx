@@ -2,14 +2,20 @@ import { useState } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { SourcePane } from './SourcePane';
 
+const MOBILE_TAB_HELP = {
+  message: 'Original client text · tap green or amber highlights',
+  audit: 'Confirmed scope vs unclear & missing items · tap any card',
+  brief: 'Fill missing details & track confirmed deliverables',
+  questions: 'Send prioritized questions to client on WhatsApp or email',
+  evolution: 'Paste a follow-up client reply to update scope (v1 → v2)',
+};
+
 /**
- * Responsive left/right two-sided split workspace:
- * - Desktop (lg+): sticky left SourcePane + scrollable right tabbed workspace
+ * Responsive left/right two-sided split workspace (Round 2 layout restored):
+ * - Desktop (lg+): sticky left SourcePane + scrollable right 4-tab workspace
  *   (Audit / Brief & Checklist / Questions / Evolution)
  * - Tablet (md..<lg): collapsible top SourcePane peek + full-width right panel
- * - Mobile (<md): segmented tab switcher
- * Props: brief, rawText, highlightItems, activeItemId, activeItem, activeTab, onTabChange,
- *        onSelectQuoteFromMessage, quoteRefs, rightTabsMeta, children.
+ * - Mobile (<md): visible 5-tab grid (Message / Audit / Brief / Ask / Reply) + plain-English guide
  */
 export function SplitPane({
   brief,
@@ -17,19 +23,38 @@ export function SplitPane({
   highlightItems,
   activeItemId,
   activeItem,
+  activeQuoteSpan = null,
   activeTab,
+  mobileMessageMode: controlledMobileMessageMode,
+  onMobileMessageModeChange,
+  mobileSheetOpen = false,
+  onCloseMobileSheet,
   onTabChange,
   onSelectQuoteFromMessage,
   quoteRefs,
   rightTabsMeta,
   children,
 }) {
-  const [mobileTab, setMobileTab] = useState('audit');
+  const [uncontrolledMobileMessageMode, setUncontrolledMobileMessageMode] = useState(
+    () => Boolean(activeQuoteSpan)
+  );
   const [tabletPeekExpanded, setTabletPeekExpanded] = useState(false);
-  const [mobileSheetDismissedId, setMobileSheetDismissedId] = useState(null);
 
-  const showMobileSheet =
-    Boolean(activeItem) && mobileTab === 'audit' && mobileSheetDismissedId !== activeItem?.id;
+  const mobileMessageMode =
+    controlledMobileMessageMode !== undefined
+      ? controlledMobileMessageMode
+      : uncontrolledMobileMessageMode;
+
+  const setMobileMessageMode = (val) => {
+    if (onMobileMessageModeChange) {
+      onMobileMessageModeChange(val);
+    } else {
+      setUncontrolledMobileMessageMode(val);
+    }
+  };
+
+  const mobileTab = mobileMessageMode ? 'message' : activeTab;
+  const showMobileSheet = Boolean(mobileSheetOpen && activeItem && mobileTab === 'audit');
 
   return (
     <>
@@ -66,15 +91,16 @@ export function SplitPane({
             items={highlightItems}
             activeItemId={activeItemId}
             activeItem={activeItem}
+            activeQuoteSpan={activeQuoteSpan}
             onSelectQuote={onSelectQuoteFromMessage}
           />
         </div>
       </section>
 
-      {/* Mobile Segmented Control (< md) */}
-      <div className="md:hidden mb-4 sticky top-20 z-20">
+      {/* Mobile Segmented Control + Plain-English Step Hint (< md) */}
+      <div className="md:hidden mb-4 sticky top-20 z-20 flex flex-col gap-1.5">
         <div
-          className="liquid-glass solid-navigation rounded-full p-1 flex items-center gap-1 overflow-x-auto"
+          className="liquid-glass solid-navigation rounded-full p-1 grid grid-cols-5 gap-0.5"
           role="tablist"
           aria-label="Mobile workspace view"
         >
@@ -82,8 +108,8 @@ export function SplitPane({
             ['message', 'Message'],
             ['audit', 'Audit'],
             ['brief', 'Brief'],
-            ['questions', 'Questions'],
-            ['evolution', 'Evolution'],
+            ['questions', 'Ask'],
+            ['evolution', 'Reply'],
           ].map(([tabKey, label]) => {
             const active = mobileTab === tabKey;
             return (
@@ -93,13 +119,17 @@ export function SplitPane({
                 role="tab"
                 aria-selected={active}
                 onClick={() => {
-                  setMobileTab(tabKey);
-                  if (tabKey !== 'message') onTabChange(tabKey);
+                  if (tabKey === 'message') {
+                    setMobileMessageMode(true);
+                  } else {
+                    setMobileMessageMode(false);
+                    onTabChange(tabKey);
+                  }
                 }}
-                className={`shrink-0 sm:flex-1 px-3 py-2 rounded-full text-label-sm whitespace-nowrap cursor-pointer transition-colors ${
+                className={`px-1 py-2 rounded-full text-xs whitespace-nowrap text-center cursor-pointer transition-colors ${
                   active
-                    ? 'liquid-glass text-light-on-surface dark:text-dark-on-surface font-semibold'
-                    : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
+                    ? 'liquid-glass text-light-primary dark:text-dark-primary font-bold'
+                    : 'text-light-on-surface-muted dark:text-dark-on-surface-muted font-medium'
                 }`}
               >
                 {label}
@@ -107,6 +137,9 @@ export function SplitPane({
             );
           })}
         </div>
+        <p className="px-3 text-xs text-center text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          {MOBILE_TAB_HELP[mobileTab] || ''}
+        </p>
       </div>
 
       {/* Desktop 40/60 Two-Sided Panels */}
@@ -123,6 +156,7 @@ export function SplitPane({
             items={highlightItems}
             activeItemId={activeItemId}
             activeItem={activeItem}
+            activeQuoteSpan={activeQuoteSpan}
             onSelectQuote={onSelectQuoteFromMessage}
             quoteRefs={quoteRefs}
           />
@@ -134,7 +168,7 @@ export function SplitPane({
             mobileTab === 'message' ? 'hidden md:flex' : 'flex'
           }`}
         >
-          {/* Desktop / Tablet Glass Tab Switcher */}
+          {/* Desktop / Tablet Glass Tab Switcher (Original Round 2 4-tab capsule) */}
           <div className="hidden md:flex items-center justify-between gap-3">
             <div
               role="tablist"
@@ -149,7 +183,10 @@ export function SplitPane({
                     role="tab"
                     type="button"
                     aria-selected={isActive}
-                    onClick={() => onTabChange(tab.key)}
+                    onClick={() => {
+                      setMobileMessageMode(false);
+                      onTabChange(tab.key);
+                    }}
                     className={`px-3.5 py-2 rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-all duration-micro ${
                       isActive
                         ? 'liquid-glass text-light-on-surface dark:text-dark-on-surface'
@@ -176,7 +213,7 @@ export function SplitPane({
         </section>
       </div>
 
-      {/* Mobile Glass Bottom Sheet for selected Audit item */}
+      {/* Mobile Glass Bottom Sheet for selected Audit item (opens only on user tap) */}
       {showMobileSheet && activeItem && (
         <section
           aria-label="Audit item detail sheet"
@@ -188,14 +225,14 @@ export function SplitPane({
               <button
                 type="button"
                 aria-label="Close detail sheet"
-                onClick={() => setMobileSheetDismissedId(activeItem.id)}
+                onClick={() => onCloseMobileSheet?.()}
                 className="text-light-on-surface-muted p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              <h3 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
                 {activeItem.label}
               </h3>
               <span
@@ -218,8 +255,8 @@ export function SplitPane({
               <button
                 type="button"
                 onClick={() => {
-                  setMobileSheetDismissedId(activeItem.id);
-                  setMobileTab('message');
+                  onCloseMobileSheet?.();
+                  setMobileMessageMode(true);
                 }}
                 className="liquid-glass-primary min-h-[44px] rounded-full text-light-on-primary text-label-lg flex items-center justify-center cursor-pointer"
               >

@@ -93,10 +93,22 @@ export function ItemCard({ item, isSelected, isUnverified = false, onSelect, car
           <h3 className="font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface">
             {item.label}
           </h3>
+          {item.polarity === 'excluded' && (
+            <span className="px-2 py-0.5 rounded-full bg-missing-tint dark:bg-dark-surface-muted text-missing-text dark:text-missing-highlight text-label-sm whitespace-nowrap">
+              Excluded
+            </span>
+          )}
         </div>
-        <span className="px-2 py-1 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-light-on-surface-muted dark:text-dark-on-surface-muted text-label-sm whitespace-nowrap">
-          {categoryLabel}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {item.source_id && (
+            <span className="px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint text-label-sm whitespace-nowrap font-mono">
+              {item.source_id}
+            </span>
+          )}
+          <span className="px-2 py-1 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-light-on-surface-muted dark:text-dark-on-surface-muted text-label-sm whitespace-nowrap">
+            {categoryLabel}
+          </span>
+        </div>
       </div>
 
       {item.exact_quote && (

@@ -1,18 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { GitBranch, RotateCcw, Sparkles, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  GitBranch,
+  LineChart,
+  MessageSquarePlus,
+  RotateCcw,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { Checklist } from '../components/brief/Checklist';
 import { EditableBrief } from '../components/brief/EditableBrief';
 import { ErrorMessage } from '../components/common/ErrorMessage';
 import { WorkspaceSkeleton } from '../components/common/Spinner';
 import { ExportBar } from '../components/export/ExportBar';
+import { FreezeShareModal } from '../components/export/FreezeShareModal';
 import { PrintableBrief } from '../components/export/PrintableBrief';
 import { QuestionList } from '../components/questions/QuestionList';
 import { AuditPanel } from '../components/workspace/AuditPanel';
 import { BriefEvolution } from '../components/workspace/BriefEvolution';
 import { ReadinessBadge } from '../components/workspace/ReadinessBadge';
 import { SplitPane } from '../components/workspace/SplitPane';
+import { useBriefWorkspace } from '../context/briefWorkspaceStore';
 import { useAnalysis } from '../hooks/useAnalysis';
+import { generateUuid } from '../hooks/useSession';
 import { buildEvolutionEvents, formatTimestamp } from '../utils/exportBrief';
 import {
   PROJECT_TYPE_LABELS,
@@ -27,54 +38,103 @@ function pickInitialItemId(data) {
 }
 
 /**
- * Split-pane Workspace page (/workspace/:id):
- * Left panel pins the immutable normalised raw_text with interactive highlights + rubric breakdown.
- * Right panel houses Audit, Editable Brief + Checklist, Questions, and Brief Evolution Timeline.
- * Props: onNotify ((msg: string) => void).
+ * Page 1 — Main Workspace (/workspace/:id):
+ * Restores the Round 2 split-pane experience with all 5 core sections together:
+ * Audit, Brief & Checklist, Questions, and Brief Evolution (including Reply Merger).
  */
 export function WorkspacePage({ onNotify }) {
   const { id } = useParams();
+  return <WorkspaceContent key={id || 'demo'} id={id || 'demo'} onNotify={onNotify} />;
+}
+
+function WorkspaceContent({ id, onNotify }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { fetchBrief, patchBrief } = useAnalysis();
+  const {
+    briefsById,
+    cacheBrief,
+    setActiveBriefId,
+    invalidateVersionCaches,
+    frozenByKey,
+    cacheFrozenSnapshot,
+    getSharesForBrief,
+    setSharesForBrief,
+  } = useBriefWorkspace();
 
-  const initialBrief = location.state?.brief?.id === id ? location.state.brief : null;
-  const [brief, setBrief] = useState(initialBrief);
-  const [loading, setLoading] = useState(!initialBrief);
+  const {
+    fetchBrief,
+    patchBrief,
+    submitReplyProposal,
+    approveReplyProposal,
+    dismissReplyProposal,
+    freezeScope,
+    createShare,
+    revokeShare,
+  } = useAnalysis();
+
+  const navBrief = location.state?.brief?.id === id ? location.state.brief : null;
+  const cachedBrief = navBrief || briefsById[id] || null;
+
+  const [brief, setBrief] = useState(cachedBrief);
+  const [loading, setLoading] = useState(!cachedBrief);
   const [error, setError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [versionConflictMsg, setVersionConflictMsg] = useState(null);
 
-  const [activeTab, setActiveTab] = useState('audit');
-  const [activeItemId, setActiveItemId] = useState(() => pickInitialItemId(initialBrief));
+  const initialFocusQuote = location.state?.focusQuote || null;
+  const initialFocusItemId = location.state?.focusItemId || null;
+  const initialTab = location.state?.initialTab || 'audit';
+
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [mobileMessageMode, setMobileMessageMode] = useState(
+    () => Boolean(initialFocusQuote)
+  );
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [activeItemId, setActiveItemId] = useState(
+    () => initialFocusItemId || initialFocusQuote?.item_id || pickInitialItemId(cachedBrief)
+  );
+  const [activeQuoteSpan, setActiveQuoteSpan] = useState(() => initialFocusQuote);
   const [revisionsOpen, setRevisionsOpen] = useState(false);
+
+  // Reply Merger state (inside Evolution tab)
+  const [pendingProposal, setPendingProposal] = useState(null);
+  const [lastMergedVersion, setLastMergedVersion] = useState(null);
+  const [submittingReply, setSubmittingReply] = useState(false);
+  const [applyingProposal, setApplyingProposal] = useState(false);
+  const [replyError, setReplyError] = useState(null);
+  const replyIdempotencyRef = useRef({ signature: null, key: null });
+
+  // Freeze & Share modal state
+  const [freezeModalOpen, setFreezeModalOpen] = useState(false);
+  const [justFrozen, setJustFrozen] = useState(false);
+  const [freezing, setFreezing] = useState(false);
+  const [creatingShare, setCreatingShare] = useState(false);
+  const [revokingToken, setRevokingToken] = useState(null);
+  const [freezeShareError, setFreezeShareError] = useState(null);
 
   const quoteRefs = useRef({});
   const cardRefs = useRef({});
 
-  const loadWorkspace = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchBrief(id || 'demo');
-      setBrief(data);
-      setActiveItemId(pickInitialItemId(data));
-    } catch (err) {
-      setError(err);
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    setActiveBriefId(id);
+    if (navBrief) {
+      cacheBrief(navBrief);
     }
-  }, [fetchBrief, id]);
+  }, [id, navBrief, setActiveBriefId, cacheBrief]);
 
   useEffect(() => {
-    if (initialBrief && initialBrief.id === id) {
+    if (cachedBrief) {
       return;
     }
     let active = true;
-    fetchBrief(id || 'demo')
+    fetchBrief(id)
       .then((data) => {
         if (!active) return;
         setBrief(data);
-        setActiveItemId(pickInitialItemId(data));
+        cacheBrief(data);
+        setActiveItemId(
+          initialFocusItemId || initialFocusQuote?.item_id || pickInitialItemId(data)
+        );
         setError(null);
         setLoading(false);
       })
@@ -86,7 +146,69 @@ export function WorkspacePage({ onNotify }) {
     return () => {
       active = false;
     };
-  }, [id, initialBrief, fetchBrief]);
+  }, [id, cachedBrief, fetchBrief, cacheBrief, initialFocusItemId, initialFocusQuote]);
+
+  // Scroll to deep-linked quote or item when arriving from Project Insights
+  useEffect(() => {
+    if (!brief || (!initialFocusQuote && !initialFocusItemId)) return;
+    const timer = setTimeout(() => {
+      const targetEl =
+        (initialFocusQuote ? quoteRefs.current.__conflict_quote__ : null) ||
+        (initialFocusItemId ? quoteRefs.current[initialFocusItemId] : null);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [brief, initialFocusQuote, initialFocusItemId]);
+
+  const loadWorkspace = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchBrief(id);
+      setBrief(data);
+      cacheBrief(data);
+      setActiveItemId(pickInitialItemId(data));
+      setActiveQuoteSpan(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchBrief, id, cacheBrief]);
+
+  const handleVersionConflict = useCallback(
+    async (err) => {
+      if (err?.code !== 'VERSION_CONFLICT' && err?.status !== 409) return false;
+      const latest = err?.details?.current_brief;
+      if (latest) {
+        invalidateVersionCaches(latest.id, brief?.version || 1);
+        setBrief(latest);
+        cacheBrief(latest);
+        setVersionConflictMsg(
+          `This brief was updated elsewhere (now v${latest.version}). Workspace refreshed — please review and retry.`
+        );
+      } else {
+        try {
+          const fresh = await fetchBrief(id);
+          invalidateVersionCaches(id, brief?.version || 1);
+          setBrief(fresh);
+          cacheBrief(fresh);
+          setVersionConflictMsg(
+            `Version conflict detected (now v${fresh?.version || 1}). Workspace refreshed.`
+          );
+        } catch {
+          setVersionConflictMsg('This brief changed in another session. Please reload.');
+        }
+      }
+      setPendingProposal(null);
+      setLastMergedVersion(null);
+      onNotify?.('Brief refreshed to latest version');
+      return true;
+    },
+    [id, brief, fetchBrief, cacheBrief, invalidateVersionCaches, onNotify]
+  );
 
   const allItems = useMemo(() => getAllAuditItems(brief), [brief]);
   const highlightItems = useMemo(
@@ -101,14 +223,10 @@ export function WorkspacePage({ onNotify }) {
 
   const selectAuditItem = useCallback((item, alsoScrollCard = false) => {
     if (!item) return;
+    setActiveQuoteSpan(null);
     setActiveItemId(item.id);
-    if (item.verified && item.start !== null) {
-      const span = quoteRefs.current[item.id];
-      if (span) {
-        span.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }
     if (alsoScrollCard) {
+      setMobileMessageMode(false);
       setActiveTab('audit');
       setTimeout(() => {
         const card = cardRefs.current[item.id];
@@ -116,6 +234,14 @@ export function WorkspacePage({ onNotify }) {
           card.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       }, 60);
+    } else {
+      setMobileSheetOpen(true);
+    }
+    if (item.verified && item.start !== null) {
+      const span = quoteRefs.current[item.id];
+      if (span) {
+        span.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
     }
   }, []);
 
@@ -125,6 +251,7 @@ export function WorkspacePage({ onNotify }) {
       if (target) {
         selectAuditItem(target, true);
       } else {
+        setActiveQuoteSpan(null);
         setActiveItemId(itemId);
         setActiveTab('audit');
       }
@@ -138,7 +265,9 @@ export function WorkspacePage({ onNotify }) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
       if (e.key === 'Escape') {
         setActiveItemId(null);
+        setActiveQuoteSpan(null);
         setRevisionsOpen(false);
+        setFreezeModalOpen(false);
       } else if ((e.key === 'j' || e.key === 'J') && allItems.length > 0) {
         e.preventDefault();
         const idx = allItems.findIndex((i) => i.id === activeItemId);
@@ -153,6 +282,18 @@ export function WorkspacePage({ onNotify }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [allItems, activeItemId, selectAuditItem]);
 
+  const applyUpdatedBrief = useCallback(
+    (updated) => {
+      if (!updated) return;
+      if ((updated.version || 1) !== (brief?.version || 1)) {
+        invalidateVersionCaches(updated.id, brief?.version || 1);
+      }
+      setBrief(updated);
+      cacheBrief(updated);
+    },
+    [brief, cacheBrief, invalidateVersionCaches]
+  );
+
   const handleSaveField = async (fieldKey, newValue) => {
     if (!brief) return;
     setIsSaving(true);
@@ -166,10 +307,12 @@ export function WorkspacePage({ onNotify }) {
         },
       };
       const updated = await patchBrief(brief.id, { editable_brief: nextEditable }, brief);
-      setBrief(updated);
+      applyUpdatedBrief(updated);
       onNotify?.('Brief saved \u00b7 readiness updated');
     } catch (err) {
-      onNotify?.(err?.message || 'Could not save edit');
+      if (!(await handleVersionConflict(err))) {
+        onNotify?.(err?.message || 'Could not save edit');
+      }
     } finally {
       setIsSaving(false);
     }
@@ -183,11 +326,13 @@ export function WorkspacePage({ onNotify }) {
     setBrief((prev) => ({ ...prev, checklist: nextChecklist }));
     try {
       const updated = await patchBrief(brief.id, { checklist: nextChecklist }, brief);
-      setBrief(updated);
+      applyUpdatedBrief(updated);
       onNotify?.('Checklist updated');
-    } catch {
-      setBrief(brief);
-      onNotify?.('Failed to update checklist');
+    } catch (err) {
+      if (!(await handleVersionConflict(err))) {
+        setBrief(brief);
+        onNotify?.('Failed to update checklist');
+      }
     }
   };
 
@@ -202,10 +347,12 @@ export function WorkspacePage({ onNotify }) {
     const nextChecklist = [...(brief.checklist || []), newEntry];
     try {
       const updated = await patchBrief(brief.id, { checklist: nextChecklist }, brief);
-      setBrief(updated);
+      applyUpdatedBrief(updated);
       onNotify?.('Added deliverable');
-    } catch {
-      onNotify?.('Failed to add deliverable');
+    } catch (err) {
+      if (!(await handleVersionConflict(err))) {
+        onNotify?.('Failed to add deliverable');
+      }
     }
   };
 
@@ -221,13 +368,150 @@ export function WorkspacePage({ onNotify }) {
         },
         brief
       );
-      setBrief(updated);
+      applyUpdatedBrief(updated);
       setRevisionsOpen(false);
       onNotify?.('Revision restored');
     } catch (err) {
-      onNotify?.(err?.message || 'Could not restore revision');
+      if (!(await handleVersionConflict(err))) {
+        onNotify?.(err?.message || 'Could not restore revision');
+      }
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  // Reply Merger handlers
+  const handleSubmitReply = async (replyText) => {
+    if (!brief) return false;
+    setSubmittingReply(true);
+    setReplyError(null);
+    setLastMergedVersion(null);
+
+    const signature = `${brief.id}:${brief.version || 1}:${replyText}`;
+    if (replyIdempotencyRef.current.signature !== signature || !replyIdempotencyRef.current.key) {
+      replyIdempotencyRef.current = { signature, key: generateUuid() };
+    }
+
+    try {
+      const proposal = await submitReplyProposal(
+        brief.id,
+        replyText,
+        brief,
+        replyIdempotencyRef.current.key
+      );
+      replyIdempotencyRef.current = { signature: null, key: null };
+      setPendingProposal(proposal);
+      onNotify?.('Reply analyzed \u00b7 review diff before applying');
+      return true;
+    } catch (err) {
+      if (err?.status && err.status >= 400) {
+        replyIdempotencyRef.current = { signature: null, key: null };
+      }
+      if (!(await handleVersionConflict(err))) {
+        setReplyError(err);
+      }
+      return false;
+    } finally {
+      setSubmittingReply(false);
+    }
+  };
+
+  const handleApplyProposal = async (proposal, approvedChangeIds) => {
+    if (!brief || !proposal) return;
+    setApplyingProposal(true);
+    setReplyError(null);
+    try {
+      const updated = await approveReplyProposal(
+        brief.id,
+        proposal,
+        approvedChangeIds,
+        brief
+      );
+      applyUpdatedBrief(updated);
+      setPendingProposal(null);
+      setLastMergedVersion(updated.version || null);
+      onNotify?.(`Merged ${approvedChangeIds.length} changes \u00b7 now v${updated.version || 1}`);
+    } catch (err) {
+      if (!(await handleVersionConflict(err))) {
+        setReplyError(err);
+      }
+    } finally {
+      setApplyingProposal(false);
+    }
+  };
+
+  const handleRejectProposal = async (proposal) => {
+    if (!brief || !proposal) return;
+    setApplyingProposal(true);
+    setReplyError(null);
+    try {
+      await dismissReplyProposal(brief.id, proposal.proposal_id, brief);
+      setPendingProposal(null);
+      onNotify?.('Reply proposal rejected');
+    } catch (err) {
+      if (!(await handleVersionConflict(err))) {
+        setReplyError(err);
+      }
+    } finally {
+      setApplyingProposal(false);
+    }
+  };
+
+  // Freeze & Share handlers
+  const versionCount = brief?.version || (brief?.revisions?.length || 0) + 1;
+  const frozenSnapshot = brief ? frozenByKey[`${brief.id}:${versionCount}`] || null : null;
+  const shareLinks = brief ? getSharesForBrief(brief.id) : [];
+
+  const handleFreeze = async () => {
+    if (!brief) return;
+    setFreezing(true);
+    setFreezeShareError(null);
+    setJustFrozen(false);
+    try {
+      const frozen = await freezeScope(brief.id, brief);
+      cacheFrozenSnapshot(brief.id, frozen.brief_version, frozen);
+      setJustFrozen(true);
+      onNotify?.(`Requirements frozen for v${frozen.brief_version}`);
+    } catch (err) {
+      if (!(await handleVersionConflict(err))) {
+        setFreezeShareError(err);
+      }
+    } finally {
+      setFreezing(false);
+    }
+  };
+
+  const handleCreateShare = async (freezeId, expiresInHours) => {
+    if (!brief) return;
+    setCreatingShare(true);
+    setFreezeShareError(null);
+    try {
+      const share = await createShare(brief.id, freezeId, expiresInHours, brief);
+      const next = [share, ...shareLinks.filter((s) => s.token !== share.token)];
+      setSharesForBrief(brief.id, next);
+      onNotify?.('Created read-only share link');
+    } catch (err) {
+      if (!(await handleVersionConflict(err))) {
+        setFreezeShareError(err);
+      }
+    } finally {
+      setCreatingShare(false);
+    }
+  };
+
+  const handleRevokeShare = async (token) => {
+    if (!brief) return;
+    setRevokingToken(token);
+    setFreezeShareError(null);
+    try {
+      await revokeShare(token, brief);
+      const next = shareLinks.filter((s) => s.token !== token);
+      setSharesForBrief(brief.id, next);
+      onNotify?.('Share link revoked');
+    } catch (err) {
+      setFreezeShareError(err);
+    } finally {
+      setRevokingToken(null);
     }
   };
 
@@ -239,7 +523,8 @@ export function WorkspacePage({ onNotify }) {
         const events = buildEvolutionEvents(rev, nextState);
         return {
           rev,
-          versionNumber: idx + 2,
+          versionNumber: rev.version ?? idx + 1,
+          nextVersion: nextState?.version ?? (rev.version ?? idx + 1) + 1,
           events,
         };
       })
@@ -254,7 +539,6 @@ export function WorkspacePage({ onNotify }) {
     (brief?.missing_items?.length || 0);
   const briefFieldCount = Object.keys(brief?.editable_brief || {}).length;
   const questionCount = brief?.client_questions?.length || 0;
-  const versionCount = (brief?.revisions?.length || 0) + 1;
 
   return (
     <>
@@ -272,7 +556,27 @@ export function WorkspacePage({ onNotify }) {
           </div>
         ) : brief ? (
           <>
-            {/* Top Workspace Glass Capsule */}
+            {versionConflictMsg && (
+              <div
+                role="alert"
+                className="mb-4 liquid-glass rounded-xl p-3.5 border-l-4 border-l-unclear flex items-center justify-between gap-3 fade-slide-up"
+              >
+                <div className="flex items-center gap-2 text-label-sm text-unclear dark:text-unclear-highlight">
+                  <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{versionConflictMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setVersionConflictMsg(null)}
+                  aria-label="Dismiss version conflict banner"
+                  className="p-1 text-light-on-surface-muted cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {/* Top Workspace Glass Capsule (Round 2 layout restored) */}
             <section className="relative z-30 liquid-glass rounded-xl p-4 sm:p-6 mb-6 flex flex-col gap-4">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex flex-col gap-1.5 min-w-0 flex-1">
@@ -280,12 +584,18 @@ export function WorkspacePage({ onNotify }) {
                     aria-label="Breadcrumb"
                     className="flex flex-wrap items-center gap-1.5 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"
                   >
-                    <Link to="/history" className="hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                    <Link
+                      to="/history"
+                      className="hover:text-light-on-surface dark:hover:text-dark-on-surface"
+                    >
                       History
                     </Link>
                     <span>/</span>
                     <span className="px-2 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-label-sm">
                       {projectLabel}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted font-mono text-mono-sm">
+                      v{versionCount}
                     </span>
                     {brief.is_demo && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
@@ -304,26 +614,67 @@ export function WorkspacePage({ onNotify }) {
               </div>
 
               <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  Click any highlighted quote or audit item to inspect verbatim offsets.
-                </p>
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    Click any highlighted quote or audit item to inspect verbatim offsets.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMessageMode(false);
+                        setActiveTab('evolution');
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-semibold cursor-pointer transition-colors ${
+                        activeTab === 'evolution'
+                          ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                          : 'bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint hover:brightness-95'
+                      }`}
+                    >
+                      <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      {pendingProposal ? 'Review pending reply merge' : 'Merge client reply'}
+                    </button>
+                    <Link
+                      to={`/insights/${encodeURIComponent(brief.id)}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full liquid-glass text-label-sm font-semibold text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
+                    >
+                      <LineChart className="w-3.5 h-3.5" aria-hidden="true" />
+                      Project Insights &rarr;
+                    </Link>
+                  </div>
+                </div>
+
                 <ExportBar
                   brief={brief}
+                  isFrozen={Boolean(frozenSnapshot)}
                   onOpenRevisions={() => setRevisionsOpen(true)}
+                  onOpenFreezeShare={() => {
+                    setFreezeShareError(null);
+                    setJustFrozen(false);
+                    setFreezeModalOpen(true);
+                  }}
                   onNotify={onNotify}
                 />
               </div>
             </section>
 
-            {/* Left / Right Split Workspace */}
+            {/* Left / Right Split Workspace (Original 4-tab Round 2 layout) */}
             <SplitPane
               brief={brief}
               rawText={brief.raw_text}
               highlightItems={highlightItems}
               activeItemId={activeItemId}
               activeItem={activeItem}
+              activeQuoteSpan={activeQuoteSpan}
               activeTab={activeTab}
-              onTabChange={setActiveTab}
+              mobileMessageMode={mobileMessageMode}
+              onMobileMessageModeChange={setMobileMessageMode}
+              mobileSheetOpen={mobileSheetOpen}
+              onCloseMobileSheet={() => setMobileSheetOpen(false)}
+              onTabChange={(next) => {
+                setMobileMessageMode(false);
+                setActiveTab(next);
+              }}
               onSelectQuoteFromMessage={handleSelectQuoteFromMessage}
               quoteRefs={quoteRefs}
               rightTabsMeta={[
@@ -366,6 +717,10 @@ export function WorkspacePage({ onNotify }) {
                 <QuestionList
                   brief={brief}
                   onSelectRelatedItem={handleSelectQuoteFromMessage}
+                  onGoToReplyMerger={() => {
+                    setMobileMessageMode(false);
+                    setActiveTab('evolution');
+                  }}
                   onNotify={onNotify}
                 />
               )}
@@ -375,7 +730,24 @@ export function WorkspacePage({ onNotify }) {
                   brief={brief}
                   isSaving={isSaving}
                   onRestoreRevision={handleRestoreRevision}
-                  onGoToBriefTab={() => setActiveTab('brief')}
+                  onGoToBriefTab={() => {
+                    setMobileMessageMode(false);
+                    setActiveTab('brief');
+                  }}
+                  onOpenInsightsPlan={() =>
+                    navigate(`/insights/${encodeURIComponent(brief.id)}`, {
+                      state: { initialSection: 'plan', fromMerge: true },
+                    })
+                  }
+                  pendingProposal={pendingProposal}
+                  lastMergedVersion={lastMergedVersion}
+                  submittingReply={submittingReply}
+                  applyingProposal={applyingProposal}
+                  replyError={replyError}
+                  onSubmitReply={handleSubmitReply}
+                  onApplyProposal={handleApplyProposal}
+                  onRejectProposal={handleRejectProposal}
+                  onDismissReplyError={() => setReplyError(null)}
                 />
               )}
             </SplitPane>
@@ -385,6 +757,24 @@ export function WorkspacePage({ onNotify }) {
 
       {/* Print / Save-as-PDF layout (only visible when printing) */}
       <PrintableBrief brief={brief} liveReadiness={liveReadiness} />
+
+      {/* Freeze Scope & Capability-Tokenized Read-Only Share Modal */}
+      <FreezeShareModal
+        open={freezeModalOpen}
+        brief={brief}
+        frozenSnapshot={frozenSnapshot}
+        justFrozen={justFrozen}
+        shareLinks={shareLinks}
+        freezing={freezing}
+        creatingShare={creatingShare}
+        revokingToken={revokingToken}
+        error={freezeShareError}
+        onClose={() => setFreezeModalOpen(false)}
+        onFreeze={handleFreeze}
+        onCreateShare={handleCreateShare}
+        onRevokeShare={handleRevokeShare}
+        onNotify={onNotify}
+      />
 
       {/* Revisions Slide-Over Glass Drawer */}
       {revisionsOpen && brief && (
@@ -405,7 +795,7 @@ export function WorkspacePage({ onNotify }) {
                   Revision history
                 </h2>
                 <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  Snapshots saved automatically on every edit.
+                  Snapshots saved automatically on every edit and merged reply.
                 </p>
               </div>
               <button
@@ -421,7 +811,7 @@ export function WorkspacePage({ onNotify }) {
             <div className="p-4 rounded-lg border border-light-primary/35 dark:border-dark-primary/35 bg-light-primary-tint/45 dark:bg-dark-primary-tint/45">
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-label-sm font-semibold text-light-primary dark:text-dark-primary">
-                  Current active brief
+                  Current active brief (v{versionCount})
                 </span>
                 <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                   {(brief.revisions || []).length} snapshot
@@ -449,19 +839,20 @@ export function WorkspacePage({ onNotify }) {
             {revisionTimeline.length === 0 ? (
               <div className="p-4 rounded-lg border border-dashed border-light-outline dark:border-dark-outline text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
                 No prior snapshots yet. Edit any field in <strong>Brief &amp; Checklist</strong> or
-                toggle a deliverable &mdash; your previous state will appear here so you can compare
-                and restore anytime.
+                merge a reply in <strong>Evolution</strong> &mdash; your previous state will appear
+                here so you can compare and restore anytime.
               </div>
             ) : (
               <div className="flex flex-col gap-3">
-                {revisionTimeline.map(({ rev, versionNumber, events }) => (
+                {revisionTimeline.map(({ rev, versionNumber, nextVersion, events }) => (
                   <div
                     key={`${rev.saved_at}-${versionNumber}`}
                     className="p-4 rounded-lg border border-light-outline dark:border-dark-outline bg-light-paper dark:bg-dark-paper flex flex-col gap-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-label-sm font-semibold text-light-primary dark:text-dark-primary">
-                        Version {versionNumber} &middot; {formatTimestamp(rev.saved_at)}
+                        v{versionNumber} &rarr; v{nextVersion} &middot;{' '}
+                        {formatTimestamp(rev.saved_at)}
                       </span>
                       <button
                         type="button"

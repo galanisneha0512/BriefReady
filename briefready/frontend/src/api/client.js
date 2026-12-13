@@ -1,5 +1,5 @@
 import mockAnalyzeResponse from '../mocks/analyzeResponse.json';
-import { getOrCreateSessionId } from '../hooks/useSession';
+import { generateUuid, getOrCreateSessionId } from '../hooks/useSession';
 
 const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 const DEMO_STORAGE_KEY = 'briefready_demo_briefs_v1';
@@ -7,18 +7,26 @@ const DEMO_STORAGE_KEY = 'briefready_demo_briefs_v1';
 export const DEMO_BRIEF_ID = 'demo';
 
 export class ApiClientError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, details = null) {
     super(message);
     this.name = 'ApiClientError';
     this.status = status;
     this.code = code || 'INTERNAL_ERROR';
+    this.details = details;
   }
 }
 
-async function request(path, options = {}) {
-  const sessionId = getOrCreateSessionId();
+export function isDemoId(briefId, brief = null) {
+  return Boolean(
+    brief?.is_demo ||
+      briefId === DEMO_BRIEF_ID ||
+      String(briefId || '').startsWith('demo-')
+  );
+}
+
+async function request(path, options = {}, { includeSession = true } = {}) {
   const headers = {
-    'X-Session-Id': sessionId,
+    ...(includeSession ? { 'X-Session-Id': getOrCreateSessionId() } : {}),
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
     ...(options.headers || {}),
   };
@@ -44,21 +52,41 @@ async function request(path, options = {}) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const code = data?.error?.code || (response.status === 429 ? 'RATE_LIMITED' : 'INTERNAL_ERROR');
+    const code =
+      data?.error?.code ||
+      (response.status === 429
+        ? 'RATE_LIMITED'
+        : response.status === 409
+        ? 'VERSION_CONFLICT'
+        : 'INTERNAL_ERROR');
     const message =
       data?.error?.message ||
       (response.status === 404
         ? 'Brief not found.'
         : 'Something went wrong while talking to the server.');
-    throw new ApiClientError(response.status, code, message);
+    const details = data?.error?.details ?? null;
+    throw new ApiClientError(response.status, code, message, details);
   }
 
   return data;
 }
 
-export async function analyzeRequest(rawText, projectType = 'general', signal) {
+function versionHeaders(version) {
+  if (version === null || version === undefined) return {};
+  return { 'If-Match': String(version) };
+}
+
+export async function analyzeRequest(
+  rawText,
+  projectType = 'general',
+  signal,
+  idempotencyKey = generateUuid()
+) {
   return request('/api/analyze', {
     method: 'POST',
+    headers: {
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    },
     body: JSON.stringify({
       raw_text: rawText,
       project_type: projectType,
@@ -75,15 +103,130 @@ export async function getBrief(briefId) {
   return request(`/api/briefs/${encodeURIComponent(briefId)}`, { method: 'GET' });
 }
 
-export async function updateBrief(briefId, patch) {
+export async function updateBrief(briefId, patch, version = null) {
   return request(`/api/briefs/${encodeURIComponent(briefId)}`, {
     method: 'PATCH',
+    headers: versionHeaders(version),
     body: JSON.stringify(patch),
   });
 }
 
 export async function deleteBrief(briefId) {
   return request(`/api/briefs/${encodeURIComponent(briefId)}`, { method: 'DELETE' });
+}
+
+/* -------------------------------------------------------------------------
+ * Round 3: Client Reply Merger
+ * ------------------------------------------------------------------------- */
+
+export async function proposeReply(
+  briefId,
+  replyText,
+  version = null,
+  idempotencyKey = generateUuid()
+) {
+  return request(`/api/briefs/${encodeURIComponent(briefId)}/replies`, {
+    method: 'POST',
+    headers: {
+      ...versionHeaders(version),
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    },
+    body: JSON.stringify({ reply_text: replyText }),
+  });
+}
+
+export async function applyReplyProposal(
+  briefId,
+  proposalId,
+  approvedChangeIds,
+  version = null
+) {
+  return request(
+    `/api/briefs/${encodeURIComponent(briefId)}/replies/${encodeURIComponent(proposalId)}/apply`,
+    {
+      method: 'POST',
+      headers: versionHeaders(version),
+      body: JSON.stringify({ approved_change_ids: approvedChangeIds }),
+    }
+  );
+}
+
+export async function rejectReplyProposal(briefId, proposalId, version = null) {
+  return request(
+    `/api/briefs/${encodeURIComponent(briefId)}/replies/${encodeURIComponent(proposalId)}/reject`,
+    {
+      method: 'POST',
+      headers: versionHeaders(version),
+    }
+  );
+}
+
+/* -------------------------------------------------------------------------
+ * Round 3: Milestone & Blocker Planner
+ * ------------------------------------------------------------------------- */
+
+export async function getPlan(briefId) {
+  return request(`/api/briefs/${encodeURIComponent(briefId)}/plan`, {
+    method: 'GET',
+  });
+}
+
+export async function generatePlan(briefId, version = null) {
+  return request(`/api/briefs/${encodeURIComponent(briefId)}/plan`, {
+    method: 'POST',
+    headers: versionHeaders(version),
+  });
+}
+
+/* -------------------------------------------------------------------------
+ * Round 3: Conflict Detection
+ * ------------------------------------------------------------------------- */
+
+export async function getConflicts(briefId) {
+  return request(`/api/briefs/${encodeURIComponent(briefId)}/conflicts`, {
+    method: 'GET',
+  });
+}
+
+/* -------------------------------------------------------------------------
+ * Round 3: Freeze & Capability-Tokenized Read-Only Share
+ * ------------------------------------------------------------------------- */
+
+export async function freezeBrief(briefId, version = null) {
+  return request(`/api/briefs/${encodeURIComponent(briefId)}/freeze`, {
+    method: 'POST',
+    headers: versionHeaders(version),
+  });
+}
+
+export async function createShareLink(
+  briefId,
+  freezeId,
+  expiresInHours = 168,
+  version = null
+) {
+  return request(`/api/briefs/${encodeURIComponent(briefId)}/shares`, {
+    method: 'POST',
+    headers: versionHeaders(version),
+    body: JSON.stringify({
+      freeze_id: freezeId,
+      expires_in_hours: expiresInHours,
+    }),
+  });
+}
+
+export async function revokeShareLink(token) {
+  return request(`/api/shares/${encodeURIComponent(token)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getSharedBrief(token) {
+  return request(
+    `/api/shared/${encodeURIComponent(token)}`,
+    { method: 'GET' },
+    { includeSession: false }
+  );
 }
 
 export async function checkHealth() {
@@ -103,6 +246,8 @@ export function getSeedDemoBrief() {
   return {
     ...structuredClone(mockAnalyzeResponse),
     id: DEMO_BRIEF_ID,
+    version: 1,
+    messages: [],
     is_demo: true,
   };
 }

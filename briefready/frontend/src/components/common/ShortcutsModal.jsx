@@ -46,9 +46,9 @@ export function ShortcutsModal({ open, onClose }) {
             </kbd>
           </li>
           <li className="flex justify-between items-center gap-3">
-            <span>Go to New / Demo / History</span>
+            <span>Go to New / Workspace / Insights / History</span>
             <kbd className="font-mono text-mono-sm px-3 py-1 rounded-sm bg-light-surface-muted dark:bg-dark-surface-muted border border-light-outline dark:border-dark-outline shrink-0">
-              G then N / W / H
+              G then N / W / I / H
             </kbd>
           </li>
           <li className="flex justify-between items-center gap-3">

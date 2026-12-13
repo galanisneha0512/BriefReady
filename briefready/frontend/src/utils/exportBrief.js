@@ -159,9 +159,65 @@ export function formatTimestamp(isoString) {
 
 /**
  * Compute detailed evolution diff entries between an older snapshot and the newer state.
+ * Supports both editable_brief/checklist diffs and full Round 3 analysis_snapshot item diffs.
  */
 export function buildEvolutionEvents(prevSnapshot, nextSnapshot) {
   const events = [];
+
+  // Item-level diffs when analysis_snapshot (or full Brief) is available on both sides
+  const prevAnalysis = prevSnapshot?.analysis_snapshot || (prevSnapshot?.confirmed_items ? prevSnapshot : null);
+  const nextAnalysis = nextSnapshot?.analysis_snapshot || (nextSnapshot?.confirmed_items ? nextSnapshot : null);
+
+  if (prevAnalysis && nextAnalysis) {
+    const prevById = new Map([
+      ...(prevAnalysis.confirmed_items || []),
+      ...(prevAnalysis.unclear_items || []),
+      ...(prevAnalysis.missing_items || []),
+    ].map((i) => [i.id, i]));
+    const nextItems = [
+      ...(nextAnalysis.confirmed_items || []),
+      ...(nextAnalysis.unclear_items || []),
+      ...(nextAnalysis.missing_items || []),
+    ];
+
+    for (const after of nextItems) {
+      const before = prevById.get(after.id);
+      if (!before) {
+        if (after.status !== 'missing') {
+          events.push({
+            kind: 'added',
+            title: `New requirement added: ${after.label}`,
+            detail: after.exact_quote ? `"${after.exact_quote}"` : undefined,
+          });
+        }
+      } else if (before.status !== 'confirmed' && after.status === 'confirmed') {
+        events.push({
+          kind: 'confirmed',
+          title: `Promoted to confirmed: ${after.label}`,
+          detail: after.exact_quote
+            ? `${before.status} \u2192 confirmed ("${after.exact_quote}")`
+            : `${before.status} \u2192 confirmed`,
+        });
+      } else if (before.status === 'confirmed' && after.status === 'unclear') {
+        events.push({
+          kind: 'removed',
+          title: `Reopened as unclear: ${after.label}`,
+          detail: after.exact_quote ? `"${after.exact_quote}"` : undefined,
+        });
+      } else if (
+        before.exact_quote !== after.exact_quote ||
+        before.status !== after.status ||
+        before.polarity !== after.polarity
+      ) {
+        events.push({
+          kind: 'modified',
+          title: `Updated requirement: ${after.label}`,
+          detail: after.exact_quote ? `"${after.exact_quote}"` : undefined,
+        });
+      }
+    }
+  }
+
   const prevFields = prevSnapshot?.editable_brief || {};
   const nextFields = nextSnapshot?.editable_brief || {};
 
@@ -234,4 +290,48 @@ export function buildEvolutionEvents(prevSnapshot, nextSnapshot) {
   }
 
   return events;
+}
+
+/**
+ * Build a Markdown handoff document for the dependency-aware Milestone & Blocker Plan.
+ */
+export function buildPlanMarkdown(brief, plan) {
+  if (!plan) return '';
+  const title = getBriefTitle(brief);
+  const taskById = new Map((plan.tasks || []).map((t) => [t.id, t]));
+  const lines = [
+    `# Execution & Blocker Plan \u2014 ${title}`,
+    `**Version:** v${brief?.version || 1}  `,
+    `**Summary:** ${plan.summary.total_tasks} tasks (${plan.summary.builder_tasks} builder, ${plan.summary.client_prerequisites} client prerequisites \u00b7 ${plan.summary.ready_tasks} ready, ${plan.summary.blocked_tasks} blocked)`,
+    '',
+  ];
+
+  const orderedMilestones = (plan.milestones || []).slice().sort((a, b) => a.order - b.order);
+  for (const m of orderedMilestones) {
+    lines.push(
+      `## ${m.order}. ${m.title} (${m.ready_count} ready, ${m.blocked_count} blocked)`
+    );
+    const mTasks = (m.task_ids || []).map((id) => taskById.get(id)).filter(Boolean);
+    const clientTasks = mTasks.filter((t) => t.owner === 'client');
+    const builderTasks = mTasks.filter((t) => t.owner === 'builder');
+
+    if (clientTasks.length > 0) {
+      lines.push('', '### Client Prerequisites');
+      for (const t of clientTasks) {
+        const tag = t.blocked ? ` **[BLOCKED \u2014 ${t.blocker_reason || 'Awaiting Client Input'}]**` : ' *(Ready)*';
+        lines.push(`- ${t.title}${tag}${t.description ? ` \u2014 ${t.description}` : ''}`);
+      }
+    }
+    if (builderTasks.length > 0) {
+      lines.push('', '### Builder Tasks');
+      for (const t of builderTasks) {
+        const tag = t.blocked ? ` **[BLOCKED \u2014 ${t.blocker_reason || 'Awaiting Client Input'}]**` : ' *(Ready)*';
+        lines.push(`- ${t.title}${tag}${t.description ? ` \u2014 ${t.description}` : ''}`);
+      }
+    }
+    lines.push('');
+  }
+
+  lines.push('---', '_Generated with BriefReady Milestone & Blocker Planner._');
+  return lines.join('\n');
 }

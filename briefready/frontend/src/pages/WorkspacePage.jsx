@@ -44,7 +44,9 @@ function pickInitialItemId(data) {
  */
 export function WorkspacePage({ onNotify }) {
   const { id } = useParams();
-  return <WorkspaceContent key={id || 'demo'} id={id || 'demo'} onNotify={onNotify} />;
+  const { activeBriefId } = useBriefWorkspace();
+  const targetId = id || activeBriefId || 'demo';
+  return <WorkspaceContent key={targetId} id={targetId} onNotify={onNotify} />;
 }
 
 function WorkspaceContent({ id, onNotify }) {
@@ -680,7 +682,7 @@ function WorkspaceContent({ id, onNotify }) {
                 <ReadinessBadge readiness={liveReadiness} />
               </div>
 
-              <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                 <div className="flex flex-col gap-1.5 min-w-0">
                   <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                     Review the audit, clarify open decisions in Questions, then merge client replies. Open Project Insights before freezing your scope.
@@ -854,10 +856,10 @@ function WorkspaceContent({ id, onNotify }) {
           aria-label="Brief revisions"
         >
           <div
-            className="w-full max-w-[440px] h-full bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-2xl border-l border-light-outline dark:border-dark-outline shadow-2xl p-6 flex flex-col gap-4 overflow-y-auto fade-slide-up"
+            className="w-full max-w-[440px] h-full bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-2xl border-l border-light-outline dark:border-dark-outline shadow-2xl p-4 sm:p-6 flex flex-col gap-4 overflow-y-auto fade-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-light-outline dark:border-dark-outline">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-light-outline dark:border-dark-outline">
               <div>
                 <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
                   Revision history
@@ -870,7 +872,7 @@ function WorkspaceContent({ id, onNotify }) {
                 type="button"
                 aria-label="Close revisions"
                 onClick={() => setRevisionsOpen(false)}
-                className="liquid-glass w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+                className="liquid-glass w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>

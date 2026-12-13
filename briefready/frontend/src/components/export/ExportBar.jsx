@@ -67,10 +67,10 @@ export function ExportBar({
   return (
     <div
       ref={toolbarRef}
-      className="flex flex-col sm:flex-row sm:flex-wrap md:flex-nowrap items-stretch sm:items-center justify-start md:justify-end gap-2 relative z-40 w-full lg:w-auto min-w-0"
+      className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-start xl:justify-end gap-2 relative z-40 w-full xl:w-auto min-w-0"
     >
       {/* Primary Actions Capsule */}
-      <div className="liquid-glass rounded-full p-1 flex items-center justify-around sm:justify-start gap-0.5 w-full sm:w-auto max-w-full min-w-0">
+      <div className="liquid-glass rounded-full p-1 flex items-center justify-around sm:justify-start gap-0.5 w-full sm:w-auto shrink-0 min-w-0">
         <button
           type="button"
           onClick={async () => {
@@ -80,7 +80,8 @@ export function ExportBar({
           className={`inline-flex ${pillBtnBase}`}
         >
           <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>Copy brief</span>
+          <span className="sm:hidden">Copy</span>
+          <span className="hidden sm:inline">Copy brief</span>
         </button>
 
         {/* Desktop-only direct Export .md & Save PDF */}
@@ -132,7 +133,7 @@ export function ExportBar({
           </button>
 
           {shareOpen && (
-            <div className="absolute left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:right-0 mt-2 w-56 max-w-[calc(100vw-3rem)] bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-1.5 z-50 flex flex-col gap-1 fade-slide-up">
+            <div className="absolute left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:right-0 mt-2 w-56 max-w-[calc(100vw-2.5rem)] bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-1.5 z-[60] flex flex-col gap-1 fade-slide-up">
               <a
                 href={buildWhatsAppUrl(followUpText)}
                 target="_blank"
@@ -215,7 +216,7 @@ export function ExportBar({
           </button>
 
           {moreOpen && (
-            <div className="absolute right-0 mt-2 w-48 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-1.5 z-50 flex flex-col gap-1 fade-slide-up">
+            <div className="absolute right-0 mt-2 w-48 max-w-[calc(100vw-2.5rem)] bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-1.5 z-[60] flex flex-col gap-1 fade-slide-up">
               <button
                 type="button"
                 onClick={() => {

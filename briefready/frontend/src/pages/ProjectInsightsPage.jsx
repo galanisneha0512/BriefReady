@@ -139,12 +139,17 @@ function ProjectInsightsContent({ id, onNotify }) {
   }, [loadingBrief, brief, plan, isPlanKnownMissing, planError, fetchPlan, cachePlan, markPlanMissing]);
 
   const handleReloadConflicts = async () => {
-    if (!brief) return;
+    const active = briefsById[id] || brief;
+    if (!active) return;
     setReloadingConflicts(true);
     setConflictsError(null);
     try {
-      const report = await fetchConflicts(brief.id, brief);
-      cacheConflicts(brief.id, brief.version || 1, report);
+      const report = await fetchConflicts(active.id, active);
+      cacheConflicts(active.id, active.version || 1, report);
+      const total = report?.summary?.total ?? (report?.conflicts?.length || 0);
+      onNotify?.(
+        `Re-checked v${active.version || 1} \u00b7 ${total} conflict${total === 1 ? '' : 's'} found`
+      );
     } catch (err) {
       setConflictsError(err);
     } finally {
@@ -202,8 +207,7 @@ function ProjectInsightsContent({ id, onNotify }) {
   const conflictCount = conflictsReport?.summary?.total ?? null;
   const readyCount = plan?.summary?.ready_tasks ?? null;
   const blockedCount = plan?.summary?.blocked_tasks ?? null;
-  const conflictsLoading =
-    reloadingConflicts || Boolean(brief && !conflictsReport && !conflictsError);
+  const conflictsLoading = Boolean(brief && !conflictsReport && !conflictsError);
   const planLoading = Boolean(
     brief && !plan && !isPlanKnownMissing && !planError
   );
@@ -569,6 +573,7 @@ function ProjectInsightsContent({ id, onNotify }) {
               brief={brief}
               report={conflictsReport}
               loading={conflictsLoading}
+              reloading={reloadingConflicts}
               error={conflictsError}
               onReload={handleReloadConflicts}
               onInspectQuoteInWorkspace={handleInspectQuoteInWorkspace}

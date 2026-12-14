@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertOctagon,
+  AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
-  ChevronDown,
   GitFork,
   Info,
   MessageSquarePlus,
   Scale,
   ShieldAlert,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { ErrorMessage } from '../components/common/ErrorMessage';
 import { WorkspaceSkeleton } from '../components/common/Spinner';
@@ -19,7 +21,7 @@ import { PlanPanel } from '../components/workspace/PlanPanel';
 import { ReadinessBadge } from '../components/workspace/ReadinessBadge';
 import { useBriefWorkspace } from '../context/briefWorkspaceStore';
 import { useAnalysis } from '../hooks/useAnalysis';
-import { PROJECT_TYPE_LABELS, getBriefTitle } from '../utils/highlight';
+import { PROJECT_TYPE_LABELS, computeLiveReadiness, getBriefTitle } from '../utils/highlight';
 
 /**
  * Page 2 — Project Insights (/insights/:id):
@@ -60,7 +62,7 @@ function ProjectInsightsContent({ id, onNotify }) {
   const [activeSection, setActiveSection] = useState(
     () => location.state?.initialSection || 'conflicts'
   );
-  const [guideOpen, setGuideOpen] = useState(true);
+  const [versionConflictMsg, setVersionConflictMsg] = useState(null);
   const [reloadingConflicts, setReloadingConflicts] = useState(false);
   const [conflictsError, setConflictsError] = useState(null);
   const [planGenerating, setPlanGenerating] = useState(false);
@@ -70,10 +72,24 @@ function ProjectInsightsContent({ id, onNotify }) {
     setActiveBriefId(id);
   }, [id, setActiveBriefId]);
 
-  useEffect(() => {
-    let active = true;
+  const reloadBrief = () => {
     setLoadingBrief(true);
     setBriefError(null);
+    fetchBrief(id)
+      .then((data) => {
+        setBrief(data);
+        cacheBrief(data);
+        setBriefError(null);
+        setLoadingBrief(false);
+      })
+      .catch((err) => {
+        setBriefError(err);
+        setLoadingBrief(false);
+      });
+  };
+
+  useEffect(() => {
+    let active = true;
     fetchBrief(id)
       .then((data) => {
         if (!active) return;
@@ -157,7 +173,9 @@ function ProjectInsightsContent({ id, onNotify }) {
     }
   };
 
-  const handleGeneratePlan = async () => {
+  const autoPlanAttemptedRef = useRef(new Set());
+
+  const handleGeneratePlan = useCallback(async () => {
     if (!brief) return;
     setPlanGenerating(true);
     setPlanError(null);
@@ -172,6 +190,9 @@ function ProjectInsightsContent({ id, onNotify }) {
           invalidateVersionCaches(brief.id, brief.version || 1);
           setBrief(latest);
           cacheBrief(latest);
+          setVersionConflictMsg(
+            `This brief was updated elsewhere (now v${latest.version}). Insights refreshed — review and generate again.`
+          );
           onNotify?.(`Brief updated to v${latest.version} — refreshed`);
           return;
         }
@@ -180,7 +201,41 @@ function ProjectInsightsContent({ id, onNotify }) {
     } finally {
       setPlanGenerating(false);
     }
-  };
+  }, [brief, createPlan, cachePlan, invalidateVersionCaches, cacheBrief, onNotify]);
+
+  // Auto-generate execution plan once when user opens the Plan tab and none exists yet
+  useEffect(() => {
+    if (
+      activeSection !== 'plan' ||
+      loadingBrief ||
+      !brief ||
+      plan ||
+      !isPlanKnownMissing ||
+      planGenerating ||
+      planError
+    ) {
+      return;
+    }
+    if (autoPlanAttemptedRef.current.has(versionKey)) return;
+    autoPlanAttemptedRef.current.add(versionKey);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) handleGeneratePlan();
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    activeSection,
+    loadingBrief,
+    brief,
+    plan,
+    isPlanKnownMissing,
+    planGenerating,
+    planError,
+    versionKey,
+    handleGeneratePlan,
+  ]);
 
   const handleInspectQuoteInWorkspace = (quote) => {
     navigate(`/workspace/${encodeURIComponent(id)}`, {
@@ -212,8 +267,9 @@ function ProjectInsightsContent({ id, onNotify }) {
     brief && !plan && !isPlanKnownMissing && !planError
   );
 
-  const readinessScore = brief?.readiness?.score ?? 0;
-  const openDecisions = brief?.readiness?.open_decisions ?? 0;
+  const liveReadiness = computeLiveReadiness(brief) || brief?.readiness;
+  const readinessScore = liveReadiness?.score ?? 0;
+  const openDecisions = liveReadiness?.open_decisions ?? 0;
   let quoteVerdict = {
     label: 'Scanning constraints...',
     detail: 'Evaluating client quotes and execution dependencies.',
@@ -281,13 +337,32 @@ function ProjectInsightsContent({ id, onNotify }) {
         <div className="max-w-xl mx-auto pt-6">
           <ErrorMessage
             error={briefError}
-            onRetry={() => window.location.reload()}
+            onRetry={reloadBrief}
             onBack={() => navigate('/')}
             onUseDemo={() => navigate('/insights/demo')}
           />
         </div>
       ) : brief ? (
         <>
+          {versionConflictMsg && (
+            <div
+              role="alert"
+              className="mb-4 liquid-glass rounded-xl p-3.5 border-l-4 border-l-unclear flex items-center justify-between gap-3 fade-slide-up"
+            >
+              <div className="flex items-center gap-2 text-label-sm text-unclear dark:text-unclear-highlight">
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{versionConflictMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVersionConflictMsg(null)}
+                aria-label="Dismiss version conflict banner"
+                className="p-1 text-light-on-surface-muted cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
           {/* Insights Header Capsule (Consistent with Round 2 Workspace Capsule) */}
           <section className="liquid-glass rounded-xl p-4 sm:p-6 mb-6 flex flex-col gap-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -316,7 +391,7 @@ function ProjectInsightsContent({ id, onNotify }) {
                   {brief.is_demo && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
                       <Sparkles className="w-3 h-3" aria-hidden="true" />
-                      Demo preview — simulated results
+                      Sample demo (Sweet Crumbs) &mdash; paste your own in New brief
                     </span>
                   )}
                 </nav>
@@ -330,7 +405,7 @@ function ProjectInsightsContent({ id, onNotify }) {
                 </p>
               </div>
 
-              <ReadinessBadge readiness={brief.readiness} />
+              <ReadinessBadge readiness={liveReadiness} />
             </div>
 
             <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -394,84 +469,42 @@ function ProjectInsightsContent({ id, onNotify }) {
                   className="min-h-[40px] px-3 sm:px-3.5 py-2 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint text-label-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-95 transition-all"
                 >
                   <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">Merge reply</span>
+                  <span className="truncate">Paste reply</span>
                 </button>
                 <Link
                   to={`/workspace/${encodeURIComponent(brief.id)}`}
-                  className="liquid-glass min-h-[40px] px-3 sm:px-4 py-2 rounded-full text-label-sm font-semibold text-light-on-surface dark:text-dark-on-surface inline-flex items-center justify-center gap-1.5"
+                  className="liquid-glass-primary min-h-[40px] px-3 sm:px-4 py-2 rounded-full text-label-sm font-semibold text-light-on-primary dark:text-dark-on-primary inline-flex items-center justify-center gap-1.5 hover:scale-[1.02] transition-transform"
+                  title="Return to Workspace to Lock & Share scope"
                 >
                   <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">Workspace</span>
+                  <span className="truncate">Lock &amp; Share in Workspace</span>
                 </Link>
               </div>
             </div>
           </section>
 
-          {/* Dedicated Description Box: What Project Insights Does & How It Works */}
+          {/* Compact Next-Step Strip */}
           <section
-            aria-label="About Project Insights"
-            className="liquid-glass rounded-xl p-4 sm:p-5 mb-6 border-l-4 border-l-light-primary dark:border-l-dark-primary flex flex-col gap-3"
+            aria-label="Project Insights next step"
+            className="liquid-glass rounded-xl px-4 py-3 mb-5 border-l-4 border-l-light-primary dark:border-l-dark-primary flex flex-wrap items-center justify-between gap-2"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-primary dark:text-dark-primary flex items-center justify-center shrink-0">
-                  <Info className="w-4 h-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
-                    About Project Insights &mdash; What it does &amp; how it works
-                  </h2>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setGuideOpen((prev) => !prev)}
-                className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-primary dark:text-dark-primary inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>{guideOpen ? 'Hide guide' : 'Show guide'}</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-micro ${
-                    guideOpen ? 'rotate-180' : ''
-                  }`}
-                  aria-hidden="true"
-                />
-              </button>
+            <div className="flex items-center gap-2 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              <Info className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true" />
+              <span>
+                <strong className="text-light-on-surface dark:text-dark-on-surface">Step 4:</strong>{' '}
+                Check for clashes and tasks waiting on your client, then return to Workspace to Lock &amp; Share.
+              </span>
             </div>
 
-            {guideOpen && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-light-outline dark:border-dark-outline">
-                <div className="rounded-lg bg-light-paper/85 dark:bg-dark-paper/85 border border-light-outline dark:border-dark-outline p-3.5 flex flex-col gap-1.5">
-                  <span className="text-label-sm font-bold text-light-primary dark:text-dark-primary">
-                    What this page does
-                  </span>
-                  <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted leading-relaxed">
-                    <strong className="text-light-on-surface dark:text-dark-on-surface">
-                      Conflicts
-                    </strong>{' '}
-                    flags opposing client promises and unrealistic scope/budget/timeline risks side
-                    by side.{' '}
-                    <strong className="text-light-on-surface dark:text-dark-on-surface">Plan</strong>{' '}
-                    turns confirmed scope into ordered phases separating{' '}
-                    <strong>Client Prerequisites</strong> from <strong>Builder Tasks</strong>.
-                  </p>
-                </div>
-
-                <div className="rounded-lg bg-light-paper/85 dark:bg-dark-paper/85 border border-light-outline dark:border-dark-outline p-3.5 flex flex-col gap-1.5">
-                  <span className="text-label-sm font-bold text-confirmed dark:text-confirmed-highlight">
-                    How evidence-grounded planning works
-                  </span>
-                  <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted leading-relaxed">
-                    Every risk and build task stays tied to verbatim client quotes &mdash; unsupported
-                    claims are filtered, but the resulting plan still needs human review. To unblock tasks or resolve conflicts, use{' '}
-                    <strong className="text-light-on-surface dark:text-dark-on-surface">
-                      Merge client reply
-                    </strong>{' '}
-                    (<code className="font-mono text-mono-sm">v1 &rarr; v2</code>) and regenerate the
-                    plan.
-                  </p>
-                </div>
-              </div>
+            {activeSection === 'conflicts' && (
+              <button
+                type="button"
+                onClick={() => setActiveSection('plan')}
+                className="text-label-sm font-semibold text-light-primary dark:text-dark-primary inline-flex items-center gap-1 hover:underline cursor-pointer"
+              >
+                <span>Next: View Plan</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             )}
           </section>
 
@@ -537,14 +570,25 @@ function ProjectInsightsContent({ id, onNotify }) {
 
             <button
               type="button"
-              onClick={() => setActiveSection('plan')}
+              onClick={() => {
+                setActiveSection('plan');
+                if (!plan && !planGenerating && !planLoading) {
+                  handleGeneratePlan();
+                }
+              }}
               className="text-left rounded-xl border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface p-3.5 flex flex-col justify-between gap-1 hover:border-light-primary/45 dark:hover:border-dark-primary/45 cursor-pointer transition-colors"
             >
               <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
                 Ready tasks
               </span>
               <span className="font-headline text-headline-md text-confirmed dark:text-confirmed-highlight tabular-nums">
-                {readyCount !== null ? readyCount : planLoading ? '...' : 'Run'}
+                {readyCount !== null
+                  ? readyCount
+                  : planGenerating
+                  ? 'Building...'
+                  : planLoading
+                  ? '...'
+                  : 'Generate →'}
               </span>
             </button>
 

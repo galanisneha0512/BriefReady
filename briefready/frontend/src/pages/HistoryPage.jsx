@@ -26,6 +26,7 @@ export function HistoryPage({ onNotify }) {
   const [briefs, setBriefs] = useState([]);
   const [isDemoOnly, setIsDemoOnly] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [retryingServer, setRetryingServer] = useState(false);
   const [viewMode, setViewMode] = useState('table');
   const [isMobile, setIsMobile] = useState(
     () => window.matchMedia('(max-width: 767px)').matches
@@ -55,6 +56,22 @@ export function HistoryPage({ onNotify }) {
       active = false;
     };
   }, [fetchHistory]);
+
+  const handleRetryServer = async () => {
+    setRetryingServer(true);
+    try {
+      const result = await fetchHistory();
+      setBriefs(result.briefs || []);
+      setIsDemoOnly(Boolean(result.isDemoOnly));
+      if (!result.isDemoOnly) {
+        onNotify?.('Connected to saved session briefs');
+      } else {
+        onNotify?.('Server still unreachable — showing local demo briefs');
+      }
+    } finally {
+      setRetryingServer(false);
+    }
+  };
 
   const filteredBriefs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -134,8 +151,16 @@ export function HistoryPage({ onNotify }) {
                 {briefs.length}
               </span>
               {isDemoOnly && (
-                <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  &middot; Server unavailable — showing local demo briefs only
+                <span className="inline-flex flex-wrap items-center gap-2 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  <span>&middot; Server unavailable — showing local demo briefs only</span>
+                  <button
+                    type="button"
+                    disabled={retryingServer}
+                    onClick={handleRetryServer}
+                    className="liquid-glass px-3 py-0.5 rounded-full text-label-sm font-semibold text-light-primary dark:text-dark-primary cursor-pointer disabled:opacity-50"
+                  >
+                    {retryingServer ? 'Connecting...' : 'Retry server'}
+                  </button>
                 </span>
               )}
             </div>

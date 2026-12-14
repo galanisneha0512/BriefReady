@@ -7,7 +7,7 @@ import { CheckCircle2, Plus } from 'lucide-react';
  * Props: items (ChecklistEntry[]), onToggle ((id: string) => void),
  *        onAddItem ((text: string) => Promise<void>), onInspectItem ((itemId: string) => void).
  */
-export function Checklist({ items = [], onToggle, onAddItem, onInspectItem }) {
+export function Checklist({ items = [], disabled = false, onToggle, onAddItem, onInspectItem }) {
   const [draft, setDraft] = useState('');
   const [adding, setAdding] = useState(false);
 
@@ -59,9 +59,10 @@ export function Checklist({ items = [], onToggle, onAddItem, onInspectItem }) {
               <label className="flex items-start sm:items-center gap-3 flex-1 min-w-0 cursor-pointer">
                 <input
                   type="checkbox"
+                  disabled={disabled}
                   checked={Boolean(item.done)}
                   onChange={() => onToggle(item.id)}
-                  className="w-4 h-4 mt-1 sm:mt-0 rounded accent-light-primary dark:accent-dark-primary shrink-0 cursor-pointer"
+                  className="w-4 h-4 mt-1 sm:mt-0 rounded accent-light-primary dark:accent-dark-primary shrink-0 cursor-pointer disabled:opacity-50"
                 />
                 <span
                   className={`text-body-md text-light-on-surface dark:text-dark-on-surface break-words leading-snug ${
@@ -99,15 +100,17 @@ export function Checklist({ items = [], onToggle, onAddItem, onInspectItem }) {
         >
           <input
             type="text"
+            maxLength={300}
+            disabled={disabled || adding}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Add an agreed deliverable after client confirms..."
             aria-label="Add deliverable item"
-            className="flex-1 min-h-[40px] px-3 py-1 rounded-full bg-light-paper dark:bg-dark-paper border border-light-outline dark:border-dark-outline text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary"
+            className="flex-1 min-h-[40px] px-3 py-1 rounded-full bg-light-paper dark:bg-dark-paper border border-light-outline dark:border-dark-outline text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary disabled:opacity-50"
           />
           <button
             type="submit"
-            disabled={!draft.trim() || adding}
+            disabled={!draft.trim() || adding || disabled}
             className="liquid-glass min-h-[40px] px-4 py-1 rounded-full text-label-sm text-light-primary dark:text-dark-primary font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />

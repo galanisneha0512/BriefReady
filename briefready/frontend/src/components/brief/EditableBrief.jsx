@@ -10,18 +10,30 @@ import { groupBriefFieldsByCategory } from '../../utils/exportBrief';
 export function EditableBrief({ editableBrief, isSaving = false, onSaveField, onInspectItem }) {
   const [editingKey, setEditingKey] = useState(null);
   const [draftValue, setDraftValue] = useState('');
+  const [fieldError, setFieldError] = useState(null);
 
   const groups = useMemo(() => groupBriefFieldsByCategory(editableBrief), [editableBrief]);
 
   const allFields = useMemo(() => groups.flatMap((g) => g.fields), [groups]);
   const resolvedCount = allFields.filter(
-    (f) => f.status === 'confirmed' || f.edited || f.value !== 'To be confirmed'
+    (f) => f.status === 'confirmed' || (f.edited && f.value !== 'To be confirmed')
   ).length;
 
   const commitSave = async (field) => {
     const trimmed = draftValue.trim();
+    if (!trimmed) {
+      if (field.edited && field.status !== 'confirmed' && field.value !== 'To be confirmed') {
+        setEditingKey(null);
+        setFieldError(null);
+        await onSaveField(field.key, 'To be confirmed');
+        return;
+      }
+      setFieldError('Enter details or click Cancel.');
+      return;
+    }
     setEditingKey(null);
-    if (!trimmed || trimmed === field.value) return;
+    setFieldError(null);
+    if (trimmed === field.value) return;
     await onSaveField(field.key, trimmed);
   };
 
@@ -29,8 +41,9 @@ export function EditableBrief({ editableBrief, isSaving = false, onSaveField, on
     <div className="flex flex-col gap-4">
       <div className="liquid-glass rounded-lg p-4 sm:p-6 flex flex-wrap items-center justify-between gap-3">
         <p className="text-body-md text-light-on-surface dark:text-dark-on-surface">
-          Built strictly from verified client wording. Unconfirmed decisions stay &ldquo;To be
-          confirmed&rdquo; until you edit them.
+          Filling fields here immediately updates your Brief, Readiness Score, and Scope Risk. Open
+          fields stay &ldquo;To be confirmed&rdquo; until edited (Audit always keeps original
+          message quotes intact).
         </p>
         <span className="px-3 py-1 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint text-label-sm tabular-nums whitespace-nowrap">
           {resolvedCount} of {allFields.length} fields filled
@@ -111,8 +124,12 @@ export function EditableBrief({ editableBrief, isSaving = false, onSaveField, on
                     >
                       <input
                         type="text"
+                        maxLength={400}
                         value={draftValue}
-                        onChange={(e) => setDraftValue(e.target.value)}
+                        onChange={(e) => {
+                          setDraftValue(e.target.value);
+                          if (fieldError) setFieldError(null);
+                        }}
                         autoFocus
                         aria-label={`Edit ${field.label}`}
                         className="w-full sm:flex-1 min-w-0 min-h-[40px] px-3 py-1 rounded-md bg-light-paper dark:bg-dark-paper border border-light-primary dark:border-dark-primary text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none"
@@ -125,14 +142,37 @@ export function EditableBrief({ editableBrief, isSaving = false, onSaveField, on
                         >
                           Save
                         </button>
+                        {field.edited && field.status !== 'confirmed' && (
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={async () => {
+                              setEditingKey(null);
+                              setFieldError(null);
+                              await onSaveField(field.key, 'To be confirmed');
+                            }}
+                            className="min-h-[38px] px-3 py-1.5 text-label-sm text-missing-text dark:text-missing-highlight hover:underline cursor-pointer"
+                            title="Reset back to To be confirmed"
+                          >
+                            Reset
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setEditingKey(null)}
+                          onClick={() => {
+                            setEditingKey(null);
+                            setFieldError(null);
+                          }}
                           className="min-h-[38px] px-3 py-1.5 text-label-sm text-light-on-surface-muted cursor-pointer"
                         >
                           Cancel
                         </button>
                       </div>
+                      {fieldError && (
+                        <p className="w-full text-label-sm text-missing-text dark:text-missing-highlight">
+                          {fieldError}
+                        </p>
+                      )}
                     </form>
                   ) : (
                     <div className="flex items-center justify-between gap-2">
@@ -149,6 +189,7 @@ export function EditableBrief({ editableBrief, isSaving = false, onSaveField, on
                         type="button"
                         onClick={() => {
                           setEditingKey(field.key);
+                          setFieldError(null);
                           setDraftValue(isTbc ? '' : field.value);
                         }}
                         className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-primary dark:text-dark-primary shrink-0 inline-flex items-center gap-1 cursor-pointer hover:scale-[1.03] transition-transform"

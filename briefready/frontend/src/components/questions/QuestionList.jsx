@@ -117,10 +117,17 @@ export function QuestionList({ brief, onSelectRelatedItem, onGoToReplyMerger, on
       </div>
 
       {/* Sticky Glass Export Panel */}
-      <aside className="md:col-span-5 liquid-glass rounded-xl p-4 flex flex-col gap-3 self-start md:sticky md:top-24">
-        <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-          Follow-up preview
-        </h3>
+      <aside className="md:col-span-5 liquid-glass rounded-xl p-4 flex flex-col gap-3 self-start md:sticky md:top-36">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+            Follow-up preview
+          </h3>
+          {questions.length > 0 && (
+            <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">
+              {includedIds.size} of {questions.length} selected
+            </span>
+          )}
+        </div>
         <div className="bg-light-paper dark:bg-dark-paper border border-light-outline dark:border-dark-outline rounded-lg p-3 text-body-md text-light-on-surface dark:text-dark-on-surface whitespace-pre-line max-h-64 overflow-y-auto">
           {previewText}
         </div>
@@ -161,7 +168,7 @@ export function QuestionList({ brief, onSelectRelatedItem, onGoToReplyMerger, on
               className="w-full min-h-[40px] px-4 py-2 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint text-label-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-95 transition-all"
             >
               <MessageSquarePlus className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Paste client reply to merge &rarr;
+              Go to Replies &amp; paste answer &rarr;
             </button>
           </div>
         )}

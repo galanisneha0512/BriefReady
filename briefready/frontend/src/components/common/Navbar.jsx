@@ -44,7 +44,7 @@ export function Navbar({
 
   return (
     <>
-      <header className="no-print sticky top-0 md:top-4 z-40 px-4 sm:px-6 lg:px-8 pt-3 pb-1.5 md:pt-4 md:pb-0 bg-light-background/90 dark:bg-dark-background/90 backdrop-blur-md md:bg-transparent md:backdrop-blur-none">
+      <header className="no-print sticky top-0 z-40 px-4 sm:px-6 lg:px-8 pt-3 pb-2 bg-gradient-to-b from-light-background/95 via-light-background/80 to-light-background/0 dark:from-dark-background/95 dark:via-dark-background/80 dark:to-dark-background/0 backdrop-blur-md">
         <nav
           aria-label="Primary navigation"
           className="liquid-glass solid-navigation max-w-[1200px] mx-auto h-16 px-4 md:px-6 rounded-full flex items-center justify-between gap-3 transition-all duration-standard"
@@ -175,14 +175,6 @@ export function Navbar({
               ?
             </button>
 
-            {!isHome && (
-              <Link
-                to="/"
-                className="hidden sm:inline-flex liquid-glass-primary min-h-[40px] px-4 py-1.5 rounded-full text-light-on-primary dark:text-dark-on-primary text-label-lg items-center whitespace-nowrap hover:scale-[1.02] active:scale-95 transition-transform"
-              >
-                New brief
-              </Link>
-            )}
           </div>
         </nav>
 
@@ -242,7 +234,7 @@ export function Navbar({
             }`}
           >
             <PanelTop className="w-4 h-4" aria-hidden="true" />
-            <span className="text-xs font-semibold truncate max-w-full">Brief</span>
+            <span className="text-[11px] font-semibold truncate max-w-full">Workspace</span>
           </Link>
           <Link
             to={`/insights/${targetId}`}
@@ -254,7 +246,7 @@ export function Navbar({
             }`}
           >
             <LineChart className="w-4 h-4" aria-hidden="true" />
-            <span className="text-xs font-semibold truncate max-w-full">Insights</span>
+            <span className="text-[11px] font-semibold truncate max-w-full">Insights</span>
           </Link>
           <Link
             to="/history"

@@ -56,6 +56,8 @@ export function ReplyMergerPanel({
 }) {
   const [composerOpen, setComposerOpen] = useState(true);
   const [replyText, setReplyText] = useState('');
+  const [lastSubmittedReply, setLastSubmittedReply] = useState('');
+  const [selectedChangeId, setSelectedChangeId] = useState(null);
   const [selectionState, setSelectionState] = useState({ proposalId: null, ids: [] });
 
   const isExpanded = Boolean(pendingProposal) || Boolean(replyError) || composerOpen;
@@ -86,6 +88,7 @@ export function ReplyMergerPanel({
     e.preventDefault();
     const trimmed = replyText.trim();
     if (!trimmed || tooLong || submittingReply) return;
+    setLastSubmittedReply(trimmed);
     const ok = await onSubmitReply?.(trimmed);
     if (ok) {
       setReplyText('');
@@ -150,22 +153,34 @@ export function ReplyMergerPanel({
       {replyError && (
         <div
           role="alert"
-          className="rounded-lg border border-missing/40 bg-missing-tint/70 dark:bg-dark-surface-muted p-3 flex items-start justify-between gap-3"
+          className="rounded-lg border border-missing/40 bg-missing-tint/70 dark:bg-dark-surface-muted p-3 flex flex-wrap items-center justify-between gap-3"
         >
-          <div className="flex items-start gap-2 text-label-sm text-missing-text dark:text-missing-highlight">
+          <div className="flex items-start gap-2 text-label-sm text-missing-text dark:text-missing-highlight min-w-0 flex-1">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{replyError.message || 'Could not process client reply.'}</span>
           </div>
-          {onDismissError && (
-            <button
-              type="button"
-              onClick={onDismissError}
-              aria-label="Dismiss reply error"
-              className="text-missing-text dark:text-missing-highlight cursor-pointer p-0.5"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {lastSubmittedReply && !pendingProposal && (
+              <button
+                type="button"
+                disabled={submittingReply}
+                onClick={() => onSubmitReply?.(lastSubmittedReply)}
+                className="px-3 py-1 rounded-full bg-light-surface dark:bg-dark-surface border border-missing/40 text-missing-text dark:text-missing-highlight text-label-sm font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Retry
+              </button>
+            )}
+            {onDismissError && (
+              <button
+                type="button"
+                onClick={onDismissError}
+                aria-label="Dismiss reply error"
+                className="text-missing-text dark:text-missing-highlight cursor-pointer p-0.5"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -196,7 +211,7 @@ export function ReplyMergerPanel({
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 pt-2 border-t border-light-outline dark:border-dark-outline fade-slide-up">
           <div className="flex items-center justify-between gap-2">
             <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-              Only open unclear/missing items are re-evaluated against this reply.
+              Compares this reply against all existing items (including confirmed ones) to catch answers, updates, or contradictions.
             </span>
             <button
               type="button"
@@ -315,21 +330,27 @@ export function ReplyMergerPanel({
             </div>
             <p className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface leading-relaxed whitespace-pre-wrap">
               &ldquo;
-              {replySegments.map((seg, i) =>
-                seg.item ? (
+              {replySegments.map((seg, i) => {
+                const activeChg = pendingProposal.changes?.find((c) => c.id === selectedChangeId);
+                const isActiveSeg =
+                  seg.item &&
+                  activeChg &&
+                  activeChg.after.start === seg.item.start &&
+                  activeChg.after.end === seg.item.end;
+                return seg.item ? (
                   <span
                     key={`${seg.item.id}-${i}`}
-                    className={
+                    className={`${
                       seg.item.status === 'confirmed' ? 'mark-green' : 'mark-amber'
-                    }
+                    } ${isActiveSeg ? 'mark-active' : ''}`}
                     title={`${seg.item.label} [${seg.item.start}-${seg.item.end}]`}
                   >
                     {seg.text}
                   </span>
                 ) : (
                   <React.Fragment key={`r-plain-${i}`}>{seg.text}</React.Fragment>
-                )
-              )}
+                );
+              })}
               &rdquo;
             </p>
           </div>
@@ -391,6 +412,8 @@ export function ReplyMergerPanel({
                 return (
                   <label
                     key={chg.id}
+                    onMouseEnter={() => setSelectedChangeId(chg.id)}
+                    onClick={() => setSelectedChangeId(chg.id)}
                     className={`block rounded-lg border p-3 cursor-pointer transition-colors bg-light-paper dark:bg-dark-paper ${
                       checked
                         ? 'border-light-primary/50 dark:border-dark-primary/50'
@@ -464,9 +487,9 @@ export function ReplyMergerPanel({
                 </span>
               </div>
               <ul className="flex flex-col gap-1.5">
-                {pendingProposal.proposed_questions.slice(0, 4).map((q) => (
+                {pendingProposal.proposed_questions.slice(0, 4).map((q, idx) => (
                   <li
-                    key={q.id}
+                    key={q.id || `${q.priority ?? 'q'}-${idx}`}
                     className="flex items-start gap-2 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"
                   >
                     <span className="px-2 py-0.5 rounded bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-mono text-mono-sm shrink-0">

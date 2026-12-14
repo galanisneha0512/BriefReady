@@ -2,7 +2,7 @@
 
 **Turn ambiguous client conversations into evidence-backed project scopes, exposing missing decisions before they become expensive misunderstandings.**
 
-Team **Brainy Fools** · CodeAstra India 2026 · **Round 2 (The Build)**
+Team **Brainy Fools** · CodeAstra India 2026 · **Round 3 (The Finish)**
 
 > **Live Web App:** https://brief-ready-eight.vercel.app  
 > **Backend API:** https://briefready-1-s0c3.onrender.com (Render · Oregon, US)  
@@ -24,6 +24,9 @@ A freelancer or small agency pastes a client's WhatsApp, email, or Slack message
 | **Editable brief & checklist** | Structured 6-pillar brief (with `"To be confirmed"` lock enforced in Pydantic) plus a deliverables checklist built solely from confirmed items. |
 | **Prioritised questions (P1–P5)** | 3 to 5 plain-language client questions ordered by quote impact, ready for one-click Copy, WhatsApp, or Email. |
 | **Readiness score & export** | Deterministic 0–100 six-pillar readiness score (with live browser recalculation on human edits), Markdown `.md` download, browser Print / Save PDF, and session-scoped revision history. |
+| **Client Reply Merger (Round 3)** | Paste follow-up client replies on `v1 -> v2 -> v3`: AI proposes item updates verified against the reply text, shows item-level diffs and score delta, leaves ambiguous answers unclear, and applies changes only after explicit human approval. |
+| **Milestone & Blocker Planner (Round 3)** | Generates ordered build phases separating **Client prerequisites** from **Builder tasks**, validates a cycle-free dependency graph traceable to verified items, and propagates `ready` vs `waiting on client` status. |
+| **Conflict Detection & Sign-Off (Round 3)** | Separates direct scope contradictions from budget/timeline feasibility warnings (side-by-side verified quotes + deterministic date/amount rules), freezes scope into a SHA-256 baseline, and issues revocable expiring read-only `/shared/:token` links with optimistic concurrency (`If-Match`) and `Idempotency-Key` protection. |
 
 **The core idea:** general chatbots fill gaps with confident guesses. BriefReady refuses to invent missing scope: every quote displayed as evidence is verified in Python against the normalized client message (`ai/verifier.py`).
 
@@ -118,14 +121,17 @@ App runs at `http://localhost:5173`
 ### 3. Automated Tests & Offline CLI Demo
 
 ```bash
-# Run all 221 automated tests (163 AI + 58 backend)
-pytest ai/tests backend/tests -v
+# Run AI package unit tests (230 tests passing locally without live Gemini/MongoDB)
+./venv/bin/pytest ai/tests -q
+
+# Run backend API tests (requires backend dependencies & test env)
+./venv/bin/pytest backend/tests -q
 
 # Run frontend production build and lint
 cd frontend && npm run build && npm run lint
 
 # Run the AI pipeline locally without an API key (replays saved Sweet Crumbs fixture)
-python -m ai.demo --sample 1 --offline
+./venv/bin/python -m ai.demo --sample 1 --offline
 ```
 
 ---
@@ -162,8 +168,13 @@ See [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) and [`docs/API_CONTRACT.md`](
 ## Roadmap Status
 
 - [x] **Round 1: The Plan** — Problem framing, user research, 6-stage pipeline & architecture design
-- [x] **Round 2: The Build** — Live deployed end-to-end MVP (`Vercel` + `Render Oregon` + `MongoDB Atlas` + `Gemini`), 221 passing tests, live readiness re-scoring, Print/Save PDF, verifier proof strip, and 10-case UI edge bench
-- [ ] **Round 3: The Finish** — Three committed improvements:
-  1. **Multi-Turn Client Reply Merger & Version Diff Engine** (`POST /api/briefs/{id}/merge`)
-  2. **Dependency-Aware Milestone & Blocker Planner** (`ai/planner.py` DAG validation & blocked-state propagation)
-  3. **Cross-Pillar Conflict Detection, Tamper-Evident SHA-256 Scope Baseline, Capability-Tokenized Read-Only Sharing & Optimistic Concurrency / Idempotency**
+- [x] **Round 2: The Build** — Live deployed end-to-end MVP (`Vercel` + `Render Oregon` + `MongoDB Atlas` + `Gemini`), live readiness re-scoring, Print/Save PDF, verifier proof strip, and 10-case UI edge bench
+- [x] **Round 3: The Finish** — Delivered the three committed improvements + UI/reliability finish:
+  1. **Multi-Turn Client Reply Merger & Version Diff Engine** (`ai/reply_merger.py`, `POST /api/briefs/{id}/replies/propose` & `apply`)
+  2. **Dependency-Aware Milestone & Blocker Planner** (`ai/planner.py` cycle-free DAG validation & client-prerequisite blocking)
+  3. **Cross-Pillar Conflict Detection, SHA-256 Scope Baseline Freeze, Expiring Read-Only Sharing, `If-Match` Concurrency & Idempotency** (`ai/conflicts.py`, `backend/app/routers/{conflicts,freeze,shares}.py`, `frontend/` Project Insights, Freeze & Share modal, `/shared/:token`)
+- [ ] **Post-Event Product Roadmap**
+  1. **Real-Time Client Commenting & Approvals on `/shared/:token`** — Allow clients to confirm or answer open `To be confirmed` questions directly inside the shared view, feeding verified proposals straight into the Reply Merger.
+  2. **Direct WhatsApp Cloud API & Gmail Thread Import** — Auto-ingest multi-message client threads into `messages[]` instead of manual copy-paste, while preserving strict prompt-injection delimiters.
+  3. **Team Workspaces & Workspace Auth** — Optional agency accounts alongside guest `X-Session-Id` mode so PMs and developers share briefs, plans, and change-order logs across devices.
+  4. **Scope-to-Quote Estimator Bridge** — Export approved milestones and confirmed deliverables into itemized time/cost ranges only after `readiness >= 75` and zero unresolved contradictions.

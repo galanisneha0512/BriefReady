@@ -17,6 +17,7 @@ export function RequestInput({
   message,
   projectType,
   isSubmitting = false,
+  apiHealthy = null,
   onMessageChange,
   onProjectTypeChange,
   onSubmit,
@@ -83,6 +84,7 @@ export function RequestInput({
     applySample(SAMPLE_MESSAGES[0]);
   };
 
+  const isLoadedSample = SAMPLE_MESSAGES.some((s) => s.text.trim() === message.trim());
   const quickSamples = SAMPLE_MESSAGES.filter((s) => QUICK_SAMPLE_KEYS.includes(s.key));
   const charCount = message.length;
   const counterColor =
@@ -208,9 +210,16 @@ export function RequestInput({
           className="w-full bg-transparent border-0 p-0 font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-muted dark:placeholder:text-dark-on-surface-muted focus:outline-none focus:ring-0 resize-y"
         />
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline dark:border-dark-outline mt-2">
-          <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-            Tip: Press <kbd className="font-mono">Cmd/Ctrl + Enter</kbd> to analyze
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {isLoadedSample && (
+              <span className="px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint text-label-sm">
+                Sample loaded &mdash; edit or paste your own
+              </span>
+            )}
+            <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Tip: Press <kbd className="font-mono">Cmd/Ctrl + Enter</kbd> to analyze
+            </span>
+          </div>
           <span className={`font-mono text-mono-sm tabular-nums ${counterColor}`}>
             {charCount.toLocaleString()} / {MAX_CHARS.toLocaleString()}
           </span>
@@ -231,10 +240,22 @@ export function RequestInput({
       </div>
 
       <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-          No sign-up needed &middot; Private to this browser session &middot; Nothing is sent
-          automatically
-        </p>
+        <div className="flex flex-wrap items-center gap-2 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          <span>
+            No sign-up needed &middot; Private to you &middot; Nothing is sent to your client unless
+            you share it
+          </span>
+          {apiHealthy !== null && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-light-on-surface dark:text-dark-on-surface">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  apiHealthy ? 'bg-confirmed-text' : 'bg-unclear'
+                }`}
+              />
+              {apiHealthy ? 'Live AI ready' : 'Server waking up / demo available'}
+            </span>
+          )}
+        </div>
         <Button
           variant="primary"
           size="lg"

@@ -426,6 +426,11 @@ RULES FOR QUOTES (checked strictly by a program; if EITHER quote fails verificat
 2. Set `quote_a_source_id` / `quote_b_source_id` to `null` when the quote came from the initial message, or to the reply's `source_id` (e.g. `"reply_1"`) when it came from a reply.
 3. Never paraphrase, join fragments with "...", or invent a quote.
 4. Only report real conflicts or severe feasibility risks. If there are none, return an empty list.
+5. Distinguish historical requirements from current accepted audit items.
+6. Evidence explicitly listed as superseded must not be reported as an active contradiction or feasibility constraint unless it is also supported by current audit items.
+7. Do not assume every statement in the latest reply was approved.
+8. Different milestones, such as asset handover, review and final launch, are not contradictory merely because their dates differ.
+9. If required assets arrive after the final launch deadline, report a feasibility warning rather than a direct date contradiction.
 
 OUTPUT
 Return only the JSON object required by the response schema. No explanations, no markdown.
@@ -463,4 +468,19 @@ def build_conflict_prompts(brief: AnalysisResult) -> Prompts:
         + f"\n\nVERIFIED AUDIT ITEMS (for context; always copy quotes from the CLIENT MESSAGES above)\n"
         f"{items_block}"
     )
+    superseded_block = (
+        "\\n".join(
+            _format_existing_item(it)
+            for it in brief.superseded_items
+        )
+        if brief.superseded_items
+        else "(none)"
+    )
+
+    user += (
+        "\\n\\nSUPERSEDED AUDIT ITEMS "
+        "(historical evidence, not active scope)\\n"
+        + superseded_block
+    )
+
     return Prompts(system=CONFLICT_SYSTEM_PROMPT, user=user)

@@ -108,6 +108,16 @@ def normalize_with_report(text: str) -> tuple[str, NormalizationReport]:
     text = _MANY_NEWLINES_RE.sub("\n\n", text).strip()
     note("extra_whitespace", "Extra spaces and blank lines trimmed", before - len(text))
 
+    # Removing invisible characters can create new composable sequences.
+    composed = unicodedata.normalize("NFC", text)
+    if composed != text:
+        note(
+            "unicode_composition",
+            "Unicode characters recomposed",
+            max(1, len(text) - len(composed)),
+        )
+    text = composed
+
     return text, NormalizationReport(changed=bool(changes), changes=changes)
 
 

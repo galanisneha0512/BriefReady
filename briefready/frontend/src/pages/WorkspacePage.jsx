@@ -108,6 +108,7 @@ function WorkspaceContent({ id, onNotify }) {
   const [submittingReply, setSubmittingReply] = useState(false);
   const [applyingProposal, setApplyingProposal] = useState(false);
   const [replyError, setReplyError] = useState(null);
+  const replyActionRef = useRef(false);
   const replyIdempotencyRef = useRef({ signature: null, key: null });
 
   // Freeze & Share modal state
@@ -437,7 +438,8 @@ function WorkspaceContent({ id, onNotify }) {
 
   // Reply Merger handlers
   const handleSubmitReply = async (replyText) => {
-    if (!brief) return false;
+    if (!brief || replyActionRef.current) return false;
+    replyActionRef.current = true;
     setSubmittingReply(true);
     setReplyError(null);
     setLastMergedVersion(null);
@@ -471,12 +473,14 @@ function WorkspaceContent({ id, onNotify }) {
       }
       return false;
     } finally {
+      replyActionRef.current = false;
       setSubmittingReply(false);
     }
   };
 
   const handleApplyProposal = async (proposal, approvedChangeIds) => {
-    if (!brief || !proposal) return;
+    if (!brief || !proposal || replyActionRef.current) return;
+    replyActionRef.current = true;
     setApplyingProposal(true);
     setReplyError(null);
     try {
@@ -495,12 +499,14 @@ function WorkspaceContent({ id, onNotify }) {
         setReplyError(err);
       }
     } finally {
+      replyActionRef.current = false;
       setApplyingProposal(false);
     }
   };
 
   const handleRejectProposal = async (proposal) => {
-    if (!brief || !proposal) return;
+    if (!brief || !proposal || replyActionRef.current) return;
+    replyActionRef.current = true;
     setApplyingProposal(true);
     setReplyError(null);
     try {
@@ -512,6 +518,7 @@ function WorkspaceContent({ id, onNotify }) {
         setReplyError(err);
       }
     } finally {
+      replyActionRef.current = false;
       setApplyingProposal(false);
     }
   };

@@ -208,6 +208,9 @@ export function HomePage({ onNotify }) {
   }, [analyzeError]);
 
   const handleRunAnalysis = async (trimmedText, selectedType) => {
+    // Prevent concurrent submissions, including keyboard shortcuts.
+    if (abortRef.current) return;
+
     setAnalyzeError(null);
     setIsAnalyzing(true);
     setActiveStep(0);
@@ -408,7 +411,7 @@ export function HomePage({ onNotify }) {
                   Original message &middot; Verifying quotes
                 </span>
                 <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">
-                  {message.length} chars
+                  {Array.from(message.trim()).length} chars
                 </span>
               </div>
               <div aria-hidden="true" className="scan-line absolute left-0 right-0 h-1 z-20 pointer-events-none" />

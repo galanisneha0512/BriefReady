@@ -260,3 +260,194 @@ def test_validate_conflict_report_catches_tampered_offsets():
     tampered.conflicts[0].quote_a.start = 0  # breaks slice alignment with "Rs 10,000"
     with pytest.raises(InvalidInputError):
         validate_conflict_report(tampered, brief)
+
+
+# Round 3 final audit regression tests
+
+@pytest.mark.parametrize("asset_reply", [
+    "Deliver the photos by 10 January 2027.",
+    "Send the website content by 10 January 2027.",
+    "Provide the menu text by 10 January 2027.",
+    "Deliver the brand assets by 10 January 2027.",
+])
+def test_asset_delivery_is_not_project_launch(asset_reply):
+    brief = _brief(
+        "Website launch by 25 January 2027.",
+        messages=[
+            MessageSource(
+                id="reply_1",
+                raw_text=asset_reply,
+            )
+        ],
+    )
+
+    assert detect_rule_conflicts(brief) == []
+
+
+def test_unresolved_launch_dates_still_conflict():
+    brief = _brief(
+        "Website launch by 15 January 2027.",
+        messages=[
+            MessageSource(
+                id="reply_1",
+                raw_text="Website launch by 25 January 2027.",
+            )
+        ],
+    )
+
+    conflicts = detect_rule_conflicts(brief)
+
+    assert len(conflicts) == 1
+    assert conflicts[0].kind == ConflictKind.CONTRADICTION
+
+
+def test_unresolved_budget_amounts_still_conflict():
+    brief = _brief(
+        "Total budget is Rs 25,000.",
+        messages=[
+            MessageSource(
+                id="reply_1",
+                raw_text="Total budget is Rs 40,000.",
+            )
+        ],
+    )
+
+    conflicts = detect_rule_conflicts(brief)
+
+    assert len(conflicts) == 1
+    assert conflicts[0].kind == ConflictKind.CONTRADICTION
+
+
+@pytest.mark.parametrize("label,category,old_text,new_text", [
+    (
+        "Launch date",
+        Category.TIMELINE,
+        "Launch by 15 January 2027.",
+        "Launch by 25 January 2027.",
+    ),
+    (
+        "Budget range",
+        Category.BUDGET,
+        "Budget is Rs 25,000.",
+        "Budget is Rs 40,000.",
+    ),
+])
+def test_approved_replacement_resolves_historical_conflict(
+    label, category, old_text, new_text
+):
+    old_item = Item(
+        id="c1",
+        category=category,
+        label=label,
+        status=ItemStatus.CONFIRMED,
+        exact_quote=old_text,
+        start=0,
+        end=len(old_text),
+        verified=True,
+    )
+
+    new_item = old_item.model_copy(update={
+        "exact_quote": new_text,
+        "start": 0,
+        "end": len(new_text),
+        "source_id": "reply_1",
+    })
+
+    brief = _brief(
+        old_text,
+        confirmed=[new_item],
+        messages=[
+            MessageSource(
+                id="reply_1",
+                raw_text=new_text,
+            )
+        ],
+    )
+
+    # Without explicit supersession, the conflict remains.
+    assert len(detect_rule_conflicts(brief)) == 1
+
+    brief.superseded_items = [old_item]
+
+    assert detect_rule_conflicts(brief) == []
+
+
+def test_superseded_budget_does_not_hide_timeline_conflict():
+    raw = "Budget is Rs 25,000. Launch by 15 January 2027."
+    reply = "Budget is Rs 40,000. Launch by 25 January 2027."
+
+    old_quote = "Budget is Rs 25,000"
+
+    old_item = Item(
+        id="c1",
+        category=Category.BUDGET,
+        label="Budget range",
+        status=ItemStatus.CONFIRMED,
+        exact_quote=old_quote,
+        start=0,
+        end=len(old_quote),
+        verified=True,
+    )
+
+    brief = _brief(
+        raw,
+        messages=[
+            MessageSource(
+                id="reply_1",
+                raw_text=reply,
+            )
+        ],
+    )
+
+    brief.superseded_items = [old_item]
+
+    conflicts = detect_rule_conflicts(brief)
+
+    assert len(conflicts) == 1
+    assert conflicts[0].title == "Conflicting timeline dates"
+
+
+def test_superseded_ai_conflict_is_filtered():
+    raw = "Budget is Rs 25,000."
+    reply = "Budget is Rs 40,000."
+
+    old_item = Item(
+        id="c1",
+        category=Category.BUDGET,
+        label="Budget range",
+        status=ItemStatus.CONFIRMED,
+        exact_quote=raw,
+        start=0,
+        end=len(raw),
+        verified=True,
+    )
+
+    brief = _brief(
+        raw,
+        messages=[
+            MessageSource(id="reply_1", raw_text=reply)
+        ],
+    )
+
+    brief.superseded_items = [old_item]
+
+    proposed = [
+        ExtractedConflict(
+            kind=ConflictKind.CONTRADICTION,
+            severity=ConflictSeverity.HIGH,
+            title="Historical budget conflict",
+            explanation="The amounts differ.",
+            quote_a="Rs 25,000",
+            quote_b="Rs 40,000",
+            quote_b_source_id="reply_1",
+        )
+    ]
+
+    report = asyncio.run(
+        detect_conflicts(
+            brief,
+            extractor=_fake_conflicts(proposed),
+        )
+    )
+
+    assert report.summary.total == 0

@@ -154,9 +154,13 @@ function ProjectInsightsContent({ id, onNotify }) {
     };
   }, [loadingBrief, brief, plan, isPlanKnownMissing, planError, fetchPlan, cachePlan, markPlanMissing]);
 
+  const conflictRequestRef = useRef(false);
+  const planRequestRef = useRef(false);
+
   const handleReloadConflicts = async () => {
     const active = briefsById[id] || brief;
-    if (!active) return;
+    if (!active || conflictRequestRef.current) return;
+    conflictRequestRef.current = true;
     setReloadingConflicts(true);
     setConflictsError(null);
     try {
@@ -169,6 +173,7 @@ function ProjectInsightsContent({ id, onNotify }) {
     } catch (err) {
       setConflictsError(err);
     } finally {
+      conflictRequestRef.current = false;
       setReloadingConflicts(false);
     }
   };
@@ -176,7 +181,8 @@ function ProjectInsightsContent({ id, onNotify }) {
   const autoPlanAttemptedRef = useRef(new Set());
 
   const handleGeneratePlan = useCallback(async () => {
-    if (!brief) return;
+    if (!brief || planRequestRef.current) return;
+    planRequestRef.current = true;
     setPlanGenerating(true);
     setPlanError(null);
     try {
@@ -199,6 +205,7 @@ function ProjectInsightsContent({ id, onNotify }) {
       }
       setPlanError(err);
     } finally {
+      planRequestRef.current = false;
       setPlanGenerating(false);
     }
   }, [brief, createPlan, cachePlan, invalidateVersionCaches, cacheBrief, onNotify]);

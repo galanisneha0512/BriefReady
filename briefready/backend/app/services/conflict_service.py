@@ -31,7 +31,7 @@ def get_conflicts_collection():
 
 
 def conflict_key(brief_id, session_id, version):
-    return f"{session_id}:{brief_id}:{version}"
+    return f"v2:{session_id}:{brief_id}:{version}"
 
 
 async def get_or_generate_conflicts(

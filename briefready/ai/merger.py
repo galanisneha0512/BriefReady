@@ -377,6 +377,30 @@ def apply_merge(
     if all(m.id != proposal.message.id for m in messages):
         messages.append(proposal.message.model_copy(deep=True))
 
+    # Preserve evidence explicitly replaced by approved, confirmed changes.
+    superseded_items = [
+        it.model_copy(deep=True)
+        for it in brief.superseded_items
+    ]
+
+    previous_items = {
+        it.id: it
+        for it in brief.confirmed_items + brief.unclear_items
+    }
+
+    for change in approved:
+        previous = previous_items.get(change.target_item_id)
+
+        if (
+            previous is not None
+            and previous.verified
+            and change.after.verified
+            and change.after.status == ItemStatus.CONFIRMED
+            and _norm_label(previous.label) == _norm_label(change.after.label)
+            and previous.category == change.after.category
+        ):
+            superseded_items.append(previous.model_copy(deep=True))
+
     confirmed, unclear, missing, touched_ids = _apply_changes_to_items(brief, approved)
 
     # Re-run deterministic brief + checklist + question builders on the merged items.
@@ -455,4 +479,5 @@ def apply_merge(
         checklist=checklist,
         client_questions=questions,
         messages=messages,
+        superseded_items=superseded_items,
     )

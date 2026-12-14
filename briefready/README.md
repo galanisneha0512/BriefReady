@@ -170,7 +170,7 @@ See [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) and [`docs/API_CONTRACT.md`](
 - [x] **Round 1: The Plan** — Problem framing, user research, 6-stage pipeline & architecture design
 - [x] **Round 2: The Build** — Live deployed end-to-end MVP (`Vercel` + `Render Oregon` + `MongoDB Atlas` + `Gemini`), live readiness re-scoring, Print/Save PDF, verifier proof strip, and 10-case UI edge bench
 - [x] **Round 3: The Finish** — Delivered the three committed improvements + UI/reliability finish:
-  1. **Multi-Turn Client Reply Merger & Version Diff Engine** (`ai/reply_merger.py`, `POST /api/briefs/{id}/replies/propose` & `apply`)
+  1. **Multi-Turn Client Reply Merger & Version Diff Engine** (`ai/merger.py`, `POST /api/briefs/{id}/replies/propose` & `apply`)
   2. **Dependency-Aware Milestone & Blocker Planner** (`ai/planner.py` cycle-free DAG validation & client-prerequisite blocking)
   3. **Cross-Pillar Conflict Detection, SHA-256 Scope Baseline Freeze, Expiring Read-Only Sharing, `If-Match` Concurrency & Idempotency** (`ai/conflicts.py`, `backend/app/routers/{conflicts,freeze,shares}.py`, `frontend/` Project Insights, Freeze & Share modal, `/shared/:token`)
 - [ ] **Post-Event Product Roadmap**

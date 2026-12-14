@@ -95,6 +95,7 @@ export function SourcePane({
 }) {
   const [highlightFilter, setHighlightFilter] = useState('all');
   const [showOffsets, setShowOffsets] = useState(false);
+  const [proofOpen, setProofOpen] = useState(false);
 
   const initialSegments = useMemo(
     () =>
@@ -151,14 +152,14 @@ export function SourcePane({
         <div className="px-4 sm:px-6 py-3 border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
             <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Client&apos;s message &middot; Normalised &amp; read-only</span>
+            <span>Client&apos;s original message &middot; Read-only</span>
           </div>
           <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">
             {Array.from(rawText || '').length} chars
           </span>
         </div>
 
-        <div className="p-4 sm:p-6 max-h-[300px] lg:max-h-[340px] overflow-y-auto font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface leading-loose whitespace-pre-wrap">
+        <div className="p-4 sm:p-5 max-h-[260px] lg:max-h-[290px] overflow-y-auto font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface leading-loose whitespace-pre-wrap">
           &ldquo;
           <span>
             {renderHighlightedSpans({
@@ -173,40 +174,6 @@ export function SourcePane({
             })}
           </span>
           &rdquo;
-
-          {messages.map((msg, idx) => (
-            <div
-              key={msg.id}
-              className="mt-4 pt-4 border-t border-dashed border-light-outline dark:border-dark-outline"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2 font-body text-label-sm text-light-primary dark:text-dark-primary">
-                <span className="inline-flex items-center gap-1.5 font-semibold">
-                  <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  Follow-up reply #{idx + 1}
-                  {msg.received_at ? ` \u00b7 ${formatTimestamp(msg.received_at)}` : ''}
-                </span>
-                <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  {Array.from(msg.raw_text || '').length} chars
-                </span>
-              </div>
-              <div>
-                &ldquo;
-                <span>
-                  {renderHighlightedSpans({
-                    segments: replySegmentsById[msg.id] || [],
-                    sourceId: msg.id,
-                    activeItemId,
-                    activeQuoteSpan,
-                    hasSelection,
-                    showOffsets,
-                    onSelectQuote,
-                    quoteRefs,
-                  })}
-                </span>
-                &rdquo;
-              </div>
-            </div>
-          ))}
         </div>
 
         {/* Clean non-overlapping Highlight Filter & Offset Bar */}
@@ -248,10 +215,60 @@ export function SourcePane({
             onClick={() => setShowOffsets((prev) => !prev)}
             className="text-label-sm text-light-primary dark:text-dark-primary font-semibold whitespace-nowrap cursor-pointer px-2 py-1 rounded-full hover:bg-light-primary-tint/50 dark:hover:bg-dark-primary-tint/50"
           >
-            {showOffsets ? 'Hide [start-end]' : 'Show [start-end]'}
+            {showOffsets ? 'Hide positions' : 'Show positions'}
           </button>
         </div>
       </div>
+
+      {/* Dedicated Follow-Up Replies Card directly below Original Message */}
+      {messages.length > 0 && (
+        <div className="bg-light-paper dark:bg-dark-paper border border-light-outline dark:border-dark-outline rounded-lg overflow-hidden shadow-md">
+          <div className="px-4 sm:px-6 py-2.5 border-b border-light-outline dark:border-dark-outline flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-label-sm font-semibold text-light-primary dark:text-dark-primary">
+              <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              Follow-up replies ({messages.length})
+            </span>
+            <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Verified quotes &middot; Read-only
+            </span>
+          </div>
+
+          <div className="p-4 sm:p-5 max-h-[240px] overflow-y-auto divide-y divide-dashed divide-light-outline dark:divide-dark-outline font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface leading-loose whitespace-pre-wrap">
+            {messages.map((msg, idx) => (
+              <div
+                key={msg.id}
+                className={idx === 0 ? 'pb-3' : 'pt-3 pb-3 last:pb-0'}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 font-body text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  <span className="font-semibold text-light-on-surface dark:text-dark-on-surface">
+                    Reply #{idx + 1}
+                    {msg.received_at ? ` \u00b7 ${formatTimestamp(msg.received_at)}` : ''}
+                  </span>
+                  <span className="font-mono text-mono-sm">
+                    {Array.from(msg.raw_text || '').length} chars
+                  </span>
+                </div>
+                <div>
+                  &ldquo;
+                  <span>
+                    {renderHighlightedSpans({
+                      segments: replySegmentsById[msg.id] || [],
+                      sourceId: msg.id,
+                      activeItemId,
+                      activeQuoteSpan,
+                      hasSelection,
+                      showOffsets,
+                      onSelectQuote,
+                      quoteRefs,
+                    })}
+                  </span>
+                  &rdquo;
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Selected Evidence Preview + 6-Pillar Readiness Breakdown + Verifier Proof */}
       <div className="liquid-glass rounded-lg p-4 flex flex-col gap-3">
@@ -281,18 +298,17 @@ export function SourcePane({
           </div>
         ) : (
           <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted pb-3 border-b border-light-outline dark:border-dark-outline">
-            Click any highlighted phrase above or use <kbd className="font-mono">J</kbd>/
-            <kbd className="font-mono">K</kbd> to inspect quote offsets.
+            Click any highlighted phrase above to see where it appears and why it matters.
           </p>
         )}
 
         <div>
           <div className="flex items-center justify-between mb-2">
             <span className="text-label-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
-              Rubric score breakdown
+              What makes up your score
             </span>
             <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-              Weight &middot; Clarity
+              Importance
             </span>
           </div>
           <div className="grid grid-cols-2 gap-x-3 gap-y-2">
@@ -339,20 +355,30 @@ export function SourcePane({
             )}
             <span>
               {totalProposed > 0
-                ? `${verifiedCount}/${totalProposed} evidence items matched`
-                : 'No evidence items to verify'}
+                ? `${verifiedCount}/${totalProposed} quotes verified in message`
+                : 'No quotes to verify yet'}
             </span>
           </span>
-          <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-            {blockedCount} blocked
-          </span>
-          {proof && (
-            <div className="w-full flex flex-col gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          {proof ? (
+            <button
+              type="button"
+              onClick={() => setProofOpen((prev) => !prev)}
+              className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:underline cursor-pointer"
+            >
+              {proofOpen ? 'Hide details' : `${blockedCount} unverified \u00b7 Details`}
+            </button>
+          ) : (
+            <span className="font-mono text-mono-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              {blockedCount} unverified
+            </span>
+          )}
+          {proof && proofOpen && (
+            <div className="w-full flex flex-col gap-1.5 text-light-on-surface-muted dark:text-dark-on-surface-muted pt-1">
               <div className="flex flex-wrap gap-x-3 gap-y-1">
-                <span>{proof.exact_matches} exact</span>
-                <span>{proof.tolerant_matches} formatting-tolerant</span>
+                <span>{proof.exact_matches} exact word matches</span>
+                <span>{proof.tolerant_matches} spacing-tolerant</span>
                 <span>
-                  {proof.normalization_changed ? 'Input normalised' : 'Input unchanged'}
+                  {proof.normalization_changed ? 'Spacing cleaned up' : 'Text unchanged'}
                 </span>
               </div>
               {brief?.normalization?.changed && brief?.normalization?.changes?.length > 0 && (

@@ -106,7 +106,7 @@ export function HowItWorksPage() {
             <span className="text-label-sm text-light-primary dark:text-dark-primary">Stage 1</span>
             <h3 className="font-headline text-headline-sm mt-1 mb-1">Constrained extraction</h3>
             <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
-              Gemini runs at temperature 0.0 against a strict JSON schema and six-pillar rubric.
+              Gemini runs with a strict JSON schema, low thinking budget, and six-pillar rubric.
             </p>
           </div>
           <div className="liquid-glass rounded-lg p-4">

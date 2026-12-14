@@ -41,6 +41,7 @@ export function SharedBriefPage({ onNotify }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('brief');
+  const [mobileMessageMode, setMobileMessageMode] = useState(false);
   const [activeItemId, setActiveItemId] = useState(null);
   const [copiedHash, setCopiedHash] = useState(false);
 
@@ -202,6 +203,9 @@ export function SharedBriefPage({ onNotify }) {
               <h1 className="font-headline text-headline-md sm:text-headline-lg text-light-on-surface dark:text-dark-on-surface break-words">
                 {title}
               </h1>
+              <p className="text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                Agreed requirements snapshot. Every scope detail below is verified against your original messages.
+              </p>
             </div>
 
             <ReadinessBadge readiness={brief.readiness} />
@@ -250,22 +254,63 @@ export function SharedBriefPage({ onNotify }) {
           </div>
         </section>
 
+        {/* Mobile 4-Tab Bar (Message | Brief | Audit | Questions) */}
+        <div className="lg:hidden mb-4">
+          <div className="liquid-glass solid-navigation rounded-full p-1 grid grid-cols-4 items-center gap-1 w-full">
+            <button
+              type="button"
+              onClick={() => setMobileMessageMode(true)}
+              className={`min-h-[40px] px-2 py-2 rounded-full text-label-sm text-center cursor-pointer transition-colors ${
+                mobileMessageMode
+                  ? 'liquid-glass text-light-on-surface dark:text-dark-on-surface font-semibold'
+                  : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
+              }`}
+            >
+              Message
+            </button>
+            {[
+              ['brief', 'Brief'],
+              ['audit', 'Audit'],
+              ['questions', 'Questions'],
+            ].map(([key, shortLabel]) => (
+              <button
+                key={`mobile-${key}`}
+                type="button"
+                onClick={() => {
+                  setMobileMessageMode(false);
+                  setActiveTab(key);
+                }}
+                className={`min-h-[40px] px-2 py-2 rounded-full text-label-sm text-center cursor-pointer transition-colors ${
+                  !mobileMessageMode && activeTab === key
+                    ? 'liquid-glass text-light-on-surface dark:text-dark-on-surface font-semibold'
+                    : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
+                }`}
+              >
+                {shortLabel}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Split Read-Only Content */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <aside className="min-w-0 lg:col-span-5 lg:sticky lg:top-24">
+          <aside className={`${mobileMessageMode ? 'block' : 'hidden'} lg:block min-w-0 lg:col-span-5 lg:sticky lg:top-24`}>
             <SourcePane
               brief={brief}
               rawText={brief.raw_text}
               items={highlightItems}
               activeItemId={activeItemId}
               activeItem={activeItem}
-              onSelectQuote={handleSelectQuote}
+              onSelectQuote={(itemId) => {
+                handleSelectQuote(itemId);
+                setMobileMessageMode(false);
+              }}
               quoteRefs={quoteRefs}
             />
           </aside>
 
-          <section className="min-w-0 lg:col-span-7 flex flex-col gap-4">
-            <div className="liquid-glass solid-navigation rounded-full p-1 grid grid-cols-3 sm:inline-flex items-center gap-1 w-full sm:w-auto self-start">
+          <section className={`${mobileMessageMode ? 'hidden' : 'flex'} lg:flex min-w-0 lg:col-span-7 flex-col gap-4`}>
+            <div className="hidden lg:inline-flex liquid-glass solid-navigation rounded-full p-1 items-center gap-1 self-start">
               {[
                 ['brief', 'Brief', 'Locked Brief & Checklist'],
                 ['audit', 'Audit', 'Verified Audit'],

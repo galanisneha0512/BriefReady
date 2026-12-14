@@ -3,9 +3,7 @@ import {
   ChevronDown,
   Copy,
   Download,
-  History,
   Lock,
-  MoreHorizontal,
   Printer,
   Share2,
   ShieldCheck,
@@ -20,33 +18,31 @@ import {
 
 /**
  * Responsive Workspace Action Toolbar:
- * - Desktop (md+): Single-row horizontal pill bar (Copy brief, Export .md, Save PDF, Share, Revisions)
- *   paired with a distinct Freeze Requirements / Frozen status button.
- * - Mobile (<md): Compact bar keeping Copy brief, Share, Freeze Requirements, and a More menu
- *   (Export .md, Save PDF, Revisions) with zero horizontal overflow.
+ * Compact single capsule (`Export ▾`, `Share ▾`, `Revisions`) paired with
+ * the primary `Freeze Requirements` / `Frozen` action pill.
  */
 export function ExportBar({
   brief,
   isFrozen = false,
-  onOpenRevisions,
+  showFreezeButton = true,
   onOpenFreezeShare,
   onNotify,
 }) {
+  const [exportOpen, setExportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
   const toolbarRef = useRef(null);
 
   useEffect(() => {
     const onOutside = (e) => {
       if (toolbarRef.current && !toolbarRef.current.contains(e.target)) {
+        setExportOpen(false);
         setShareOpen(false);
-        setMoreOpen(false);
       }
     };
     const onKey = (e) => {
       if (e.key === 'Escape') {
+        setExportOpen(false);
         setShareOpen(false);
-        setMoreOpen(false);
       }
     };
     document.addEventListener('mousedown', onOutside);
@@ -58,56 +54,80 @@ export function ExportBar({
   }, []);
 
   const followUpText = buildClientFollowUpMessage(brief);
-  const revisionCount = brief?.revisions?.length || 0;
   const version = brief?.version || 1;
 
   const pillBtnBase =
-    'h-10 sm:h-9 px-2 sm:px-2.5 rounded-full text-label-sm font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/80 dark:hover:bg-dark-surface/80 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors';
+    'h-9 px-2.5 sm:px-3 rounded-full text-label-sm font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface/80 dark:hover:bg-dark-surface/80 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors';
 
   return (
     <div
       ref={toolbarRef}
-      className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-start xl:justify-end gap-2 relative z-40 w-full xl:w-auto min-w-0"
+      className="flex flex-col-reverse sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center justify-start lg:justify-end gap-2 relative z-40 w-full lg:w-auto"
     >
-      {/* Primary Actions Capsule */}
-      <div className="liquid-glass rounded-full p-1 flex items-center justify-around sm:justify-start gap-0.5 w-full sm:w-auto shrink-0 min-w-0">
-        <button
-          type="button"
-          onClick={async () => {
-            await copyToClipboard(buildBriefMarkdown(brief));
-            onNotify?.('Copied brief as Markdown');
-          }}
-          className={`inline-flex ${pillBtnBase}`}
-        >
-          <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span className="sm:hidden">Copy</span>
-          <span className="hidden sm:inline">Copy brief</span>
-        </button>
+      {/* Compact Actions Capsule */}
+      <div className="liquid-glass rounded-full p-1 flex items-center justify-around sm:justify-start gap-0.5 w-full sm:w-auto shrink-0">
+        {/* Export Dropdown (Copy brief, Export .md, Save PDF) */}
+        <div className="relative">
+          <button
+            type="button"
+            aria-expanded={exportOpen}
+            onClick={() => {
+              setShareOpen(false);
+              setExportOpen((prev) => !prev);
+            }}
+            className={pillBtnBase}
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Export</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-micro ${
+                exportOpen ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
 
-        {/* Desktop-only direct Export .md & Save PDF */}
-        <div className="hidden md:block w-px h-5 bg-light-outline dark:bg-dark-outline shrink-0" />
-        <button
-          type="button"
-          onClick={() => {
-            downloadBriefMarkdown(brief);
-            onNotify?.('Downloaded .md brief');
-          }}
-          className={`hidden md:inline-flex ${pillBtnBase}`}
-        >
-          <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>Export .md</span>
-        </button>
-
-        <div className="hidden md:block w-px h-5 bg-light-outline dark:bg-dark-outline shrink-0" />
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className={`hidden md:inline-flex ${pillBtnBase}`}
-          title="Print or Save as PDF"
-        >
-          <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>Save PDF</span>
-        </button>
+          {exportOpen && (
+            <div className="absolute left-0 mt-2 w-52 max-w-[calc(100vw-2.5rem)] bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-1.5 z-[60] flex flex-col gap-1 fade-slide-up">
+              <button
+                type="button"
+                onClick={async () => {
+                  setExportOpen(false);
+                  await copyToClipboard(buildBriefMarkdown(brief));
+                  onNotify?.('Copied brief as Markdown');
+                }}
+                className="text-left px-3 py-2 rounded-md hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Copy brief (Markdown)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExportOpen(false);
+                  downloadBriefMarkdown(brief);
+                  onNotify?.('Downloaded .md brief');
+                }}
+                className="text-left px-3 py-2 rounded-md hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Download .md file
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExportOpen(false);
+                  window.print();
+                }}
+                className="text-left px-3 py-2 rounded-md hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-2 cursor-pointer"
+                title="Print or Save as PDF"
+              >
+                <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Print / Save PDF
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="w-px h-5 bg-light-outline dark:bg-dark-outline shrink-0" />
 
@@ -117,10 +137,10 @@ export function ExportBar({
             type="button"
             aria-expanded={shareOpen}
             onClick={() => {
-              setMoreOpen(false);
+              setExportOpen(false);
               setShareOpen((prev) => !prev);
             }}
-            className={`inline-flex ${pillBtnBase}`}
+            className={pillBtnBase}
           >
             <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Share</span>
@@ -186,78 +206,10 @@ export function ExportBar({
             </div>
           )}
         </div>
-
-        {/* Desktop-only direct Revisions */}
-        <div className="hidden md:block w-px h-5 bg-light-outline dark:bg-dark-outline shrink-0" />
-        <button
-          type="button"
-          onClick={onOpenRevisions}
-          className={`hidden md:inline-flex ${pillBtnBase}`}
-        >
-          <History className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>Revisions ({revisionCount})</span>
-        </button>
-
-        {/* Mobile-only More Menu (Export .md, Save PDF, Revisions) */}
-        <div className="md:hidden w-px h-5 bg-light-outline dark:bg-dark-outline shrink-0" />
-        <div className="relative md:hidden">
-          <button
-            type="button"
-            aria-expanded={moreOpen}
-            aria-label="More actions"
-            onClick={() => {
-              setShareOpen(false);
-              setMoreOpen((prev) => !prev);
-            }}
-            className={`inline-flex ${pillBtnBase}`}
-          >
-            <MoreHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>More</span>
-          </button>
-
-          {moreOpen && (
-            <div className="absolute right-0 mt-2 w-48 max-w-[calc(100vw-2.5rem)] bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline shadow-xl rounded-lg p-1.5 z-[60] flex flex-col gap-1 fade-slide-up">
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  downloadBriefMarkdown(brief);
-                  onNotify?.('Downloaded .md brief');
-                }}
-                className="text-left px-3 py-2 rounded-md hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Export .md
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  window.print();
-                }}
-                className="text-left px-3 py-2 rounded-md hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Save PDF
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  onOpenRevisions?.();
-                }}
-                className="text-left px-3 py-2 rounded-md hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint text-label-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-2 cursor-pointer"
-              >
-                <History className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Revisions ({revisionCount})
-              </button>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Clearly Distinguishable Freeze Requirements Action / Status Pill */}
-      {onOpenFreezeShare && (
+      {showFreezeButton && onOpenFreezeShare && (
         <button
           type="button"
           onClick={onOpenFreezeShare}

@@ -9,12 +9,15 @@ import { ItemCard } from './ItemCard';
  *        activeItemId, onSelectItem, cardRefs.
  */
 export function AuditPanel({
+  brief = null,
   confirmedItems = [],
   unclearItems = [],
   missingItems = [],
   unverifiedItems = [],
   activeItemId,
   onSelectItem,
+  onGoToBriefTab,
+  onGoToQuestionsTab,
   cardRefs,
 }) {
   const [filter, setFilter] = useState('all');
@@ -70,8 +73,8 @@ export function AuditPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Stacked Proportion Bar */}
-      <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-lg p-4">
+      {/* Stacked Proportion Bar (Rounded pill card UI) */}
+      <div className="bg-light-surface/95 dark:bg-dark-surface/95 border border-light-outline dark:border-dark-outline rounded-2xl p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted mb-2">
           <span>Scope evidence breakdown ({counts.all} points)</span>
           <span className="tabular-nums">
@@ -104,8 +107,8 @@ export function AuditPanel({
         </div>
       </div>
 
-      {/* Sticky Glass Filter + Search Bar */}
-      <div className="liquid-glass solid-navigation rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 lg:sticky lg:top-24 z-20">
+      {/* Glass Filter + Search Bar (Rounded pill capsule) */}
+      <div className="liquid-glass solid-navigation rounded-2xl sm:rounded-full p-2.5 sm:px-3.5 sm:py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 relative z-20">
         <div className="flex flex-wrap items-center gap-1">
           {filterButtons.map(([key, label]) => {
             const active = filter === key;
@@ -163,10 +166,13 @@ export function AuditPanel({
           visibleItems.map((item) => (
             <ItemCard
               key={item.id}
+              brief={brief}
               item={item}
               isUnverified={filter === 'unverified'}
               isSelected={activeItemId === item.id}
               onSelect={onSelectItem}
+              onResolveInBrief={onGoToBriefTab ? () => onGoToBriefTab() : undefined}
+              onAskClient={onGoToQuestionsTab ? () => onGoToQuestionsTab() : undefined}
               cardRef={(el) => {
                 if (cardRefs) cardRefs.current[item.id] = el;
               }}

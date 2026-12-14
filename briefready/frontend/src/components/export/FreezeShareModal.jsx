@@ -337,14 +337,20 @@ export function FreezeShareModal({
                           )}
                           {copiedToken === share.token ? 'Copied' : 'Copy link'}
                         </button>
-                        <a
-                          href={share.share_path || undefined}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-primary dark:text-dark-primary inline-flex items-center gap-1"
-                        >
-                          {share.share_path ? 'Open' : 'URL unavailable'} <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                        </a>
+                        {share.share_path ? (
+                          <a
+                            href={share.share_path}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="liquid-glass px-3 py-1 rounded-full text-label-sm text-light-primary dark:text-dark-primary inline-flex items-center gap-1"
+                          >
+                            Open <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                          </a>
+                        ) : (
+                          <span className="px-3 py-1 rounded-full text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                            URL unavailable
+                          </span>
+                        )}
                       </div>
 
                       <button

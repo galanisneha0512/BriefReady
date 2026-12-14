@@ -43,7 +43,7 @@ export function PlanPanel({
   onInspectItemInWorkspace,
   onNotify,
 }) {
-  const [viewMode, setViewMode] = useState('map');
+  const [viewMode, setViewMode] = useState('handoff');
   const [filter, setFilter] = useState('all');
   const [userSelectedTaskId, setUserSelectedTaskId] = useState(null);
   const [hoveredTaskId, setHoveredTaskId] = useState(null);
@@ -422,7 +422,7 @@ export function PlanPanel({
                 task.blocked ? 'bg-missing' : 'bg-confirmed-text'
               }`}
             />
-            {task.blocked ? 'Blocked' : canStartImmediately ? 'Start now' : 'After prereq'}
+            {task.blocked ? 'Blocked' : canStartImmediately ? 'Start now' : 'Queued'}
           </span>
 
           <span
@@ -444,7 +444,7 @@ export function PlanPanel({
           <div className="flex flex-wrap items-center gap-3 mt-2.5 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
             {upCount > 0 && (
               <span>
-                Needs {upCount} {upCount === 1 ? 'prereq' : 'prereqs'}
+                Depends on {upCount} {upCount === 1 ? 'task' : 'tasks'}
               </span>
             )}
             {downCount > 0 && <span>Unlocks {downCount}</span>}
@@ -702,7 +702,7 @@ export function PlanPanel({
           </div>
 
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto">
-            {/* View Mode Toggle: Workflow Map | Status Board | Owner Handoff */}
+            {/* View Mode Toggle: Client vs Builder | Status Board | Workflow Map */}
             <div
               role="group"
               aria-label="Plan view mode"
@@ -710,16 +710,16 @@ export function PlanPanel({
             >
               <button
                 type="button"
-                onClick={() => setViewMode('map')}
+                onClick={() => setViewMode('handoff')}
                 className={`min-h-[38px] sm:min-h-0 px-2 sm:px-3 py-1.5 rounded-full text-label-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                  viewMode === 'map'
+                  viewMode === 'handoff'
                     ? 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface shadow-sm'
                     : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
                 }`}
               >
-                <Network className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="sm:hidden">Map</span>
-                <span className="hidden sm:inline">Workflow Map</span>
+                <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">Owners</span>
+                <span className="hidden sm:inline">Client vs Builder</span>
               </button>
               <button
                 type="button"
@@ -736,16 +736,16 @@ export function PlanPanel({
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('handoff')}
+                onClick={() => setViewMode('map')}
                 className={`min-h-[38px] sm:min-h-0 px-2 sm:px-3 py-1.5 rounded-full text-label-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                  viewMode === 'handoff'
+                  viewMode === 'map'
                     ? 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface shadow-sm'
                     : 'text-light-on-surface-muted dark:text-dark-on-surface-muted'
                 }`}
               >
-                <ListChecks className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="sm:hidden">Queue</span>
-                <span className="hidden sm:inline">Owner Handoff</span>
+                <Network className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">Map</span>
+                <span className="hidden sm:inline">Workflow Map</span>
               </button>
             </div>
 
@@ -787,7 +787,7 @@ export function PlanPanel({
             {[
               ['all', `All (${summary.total_tasks})`],
               ['ready', `Can start (${summary.ready_tasks})`],
-              ['blocked', `Blocked (${summary.blocked_tasks})`],
+              ['blocked', `Waiting on client (${summary.blocked_tasks})`],
               ['client', `Client (${summary.client_prerequisites})`],
               ['builder', `Builder (${summary.builder_tasks})`],
             ].map(([key, label]) => (
@@ -813,7 +813,7 @@ export function PlanPanel({
             </span>
             <span className="inline-flex items-center gap-1.5">
               <AlertOctagon className="w-3.5 h-3.5 text-missing" aria-hidden="true" />
-              Blocked
+              Waiting on client (blocked)
             </span>
             <span className="inline-flex items-center gap-1.5">
               <UserCheck
@@ -1155,7 +1155,7 @@ export function PlanPanel({
                               ? 'Blocked'
                               : canStartNow
                               ? 'Start immediately'
-                              : 'After prereqs'}
+                              : 'Queued'}
                           </span>
                         </div>
 
@@ -1269,14 +1269,14 @@ export function PlanPanel({
               </svg>
             )}
 
-            {/* 4-Phase Grid Columns (always shows Phase 1-4 evenly so space never looks blank) */}
-            <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
-              {[
+            {/* Active-Phase Grid Columns (hides empty phases once tasks exist so canvas stays focused) */}
+            {(() => {
+              const allSlots = [
                 { phase: 'kickoff', title: 'Kickoff & Alignment', order: 1 },
                 { phase: 'design_content', title: 'Design & Content', order: 2 },
                 { phase: 'build', title: 'Core Build', order: 3 },
                 { phase: 'launch', title: 'Launch & Handover', order: 4 },
-              ].map((slot, mIdx) => {
+              ].map((slot) => {
                 const milestone =
                   orderedMilestones.find((m) => m.phase === slot.phase) || {
                     id: `ms_${slot.phase}`,
@@ -1290,9 +1290,24 @@ export function PlanPanel({
                 const mTasks = (milestone.task_ids || [])
                   .map((tid) => taskMap.get(tid))
                   .filter((t) => t && isTaskVisible(t));
-                const clientTasks = mTasks.filter((t) => t.owner === 'client');
-                const builderTasks = mTasks.filter((t) => t.owner === 'builder');
-                const isEmptyPhase = mTasks.length === 0;
+                return { slot, milestone, mTasks };
+              });
+              const nonEmptySlots = allSlots.filter((entry) => entry.mTasks.length > 0);
+              const visibleSlots = nonEmptySlots.length > 0 ? nonEmptySlots : allSlots;
+              const gridColsClass =
+                {
+                  1: 'grid-cols-1',
+                  2: 'grid-cols-1 md:grid-cols-2',
+                  3: 'grid-cols-1 md:grid-cols-3',
+                  4: 'grid-cols-2 lg:grid-cols-4',
+                }[visibleSlots.length] || 'grid-cols-2 lg:grid-cols-4';
+
+              return (
+                <div className={`relative z-10 grid ${gridColsClass} gap-3.5 items-stretch`}>
+                  {visibleSlots.map(({ slot, milestone, mTasks }, mIdx) => {
+                    const clientTasks = mTasks.filter((t) => t.owner === 'client');
+                    const builderTasks = mTasks.filter((t) => t.owner === 'builder');
+                    const isEmptyPhase = mTasks.length === 0;
 
                 return (
                   <div
@@ -1309,7 +1324,7 @@ export function PlanPanel({
                         <span className="px-2.5 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint font-headline text-label-sm">
                           Phase {slot.order}
                         </span>
-                        {mIdx < 3 && (
+                        {mIdx < visibleSlots.length - 1 && (
                           <ArrowRight
                             className="hidden lg:block w-4 h-4 text-light-on-surface-muted shrink-0"
                             aria-hidden="true"
@@ -1377,7 +1392,9 @@ export function PlanPanel({
                   </div>
                 );
               })}
-            </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* DESKTOP / TABLET SELECTED TASK INSPECTOR (Readable detail panel) */}

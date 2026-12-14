@@ -30,6 +30,8 @@ export function SplitPane({
   mobileSheetOpen = false,
   onCloseMobileSheet,
   onTabChange,
+  onGoToBriefTab,
+  onGoToQuestionsTab,
   onSelectQuoteFromMessage,
   quoteRefs,
   rightTabsMeta,
@@ -109,7 +111,7 @@ export function SplitPane({
             ['audit', 'Audit'],
             ['brief', 'Brief'],
             ['questions', 'Ask'],
-            ['evolution', 'Reply'],
+            ['evolution', 'Replies'],
           ].map(([tabKey, label]) => {
             const active = mobileTab === tabKey;
             return (
@@ -126,7 +128,7 @@ export function SplitPane({
                     onTabChange(tabKey);
                   }
                 }}
-                className={`px-1 py-2 rounded-full text-xs whitespace-nowrap text-center cursor-pointer transition-colors ${
+                className={`px-0.5 py-2 rounded-full text-[11px] sm:text-xs whitespace-nowrap text-center cursor-pointer transition-colors ${
                   active
                     ? 'liquid-glass text-light-primary dark:text-dark-primary font-bold'
                     : 'text-light-on-surface-muted dark:text-dark-on-surface-muted font-medium'
@@ -146,7 +148,7 @@ export function SplitPane({
       <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT PANEL */}
         <aside
-          className={`min-w-0 lg:col-span-5 lg:sticky lg:top-24 lg:self-start ${
+          className={`min-w-0 lg:col-span-5 lg:sticky lg:top-[88px] lg:self-start ${
             mobileTab === 'message' ? 'block' : 'hidden lg:block'
           }`}
         >
@@ -168,8 +170,8 @@ export function SplitPane({
             mobileTab === 'message' ? 'hidden md:flex' : 'flex'
           }`}
         >
-          {/* Desktop / Tablet Glass Tab Switcher (Original Round 2 4-tab capsule) */}
-          <div className="hidden md:flex items-center justify-between gap-3">
+          {/* Desktop / Tablet Sticky Glass Tab Switcher (stays fixed while scrolling right panel) */}
+          <div className="hidden md:flex md:sticky md:top-[84px] z-30 pt-1 pb-2 -mx-1 px-1 bg-gradient-to-b from-light-background/95 via-light-background/85 to-transparent dark:from-dark-background/95 dark:via-dark-background/85 dark:to-transparent backdrop-blur-sm items-center justify-between gap-3">
             <div
               role="tablist"
               aria-label="Workspace tabs"
@@ -262,6 +264,34 @@ export function SplitPane({
               >
                 Jump to quote in message
               </button>
+            )}
+            {activeItem.status !== 'confirmed' && (onGoToBriefTab || onGoToQuestionsTab) && (
+              <div className="grid grid-cols-2 gap-2">
+                {onGoToBriefTab && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseMobileSheet?.();
+                      onGoToBriefTab();
+                    }}
+                    className="liquid-glass min-h-[40px] rounded-full text-label-sm font-semibold text-light-primary dark:text-dark-primary cursor-pointer"
+                  >
+                    Fill in Brief &rarr;
+                  </button>
+                )}
+                {onGoToQuestionsTab && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseMobileSheet?.();
+                      onGoToQuestionsTab();
+                    }}
+                    className="liquid-glass min-h-[40px] rounded-full text-label-sm font-semibold text-light-on-surface dark:text-dark-on-surface cursor-pointer"
+                  >
+                    Ask Client &rarr;
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </section>

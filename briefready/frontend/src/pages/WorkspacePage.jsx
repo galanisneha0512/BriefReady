@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ChevronRight,
   GitBranch,
   LineChart,
-  MessageSquarePlus,
+  Lock,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -119,6 +121,8 @@ function WorkspaceContent({ id, onNotify }) {
 
   const quoteRefs = useRef({});
   const cardRefs = useRef({});
+  const briefRef = useRef(brief);
+  const patchQueueRef = useRef(Promise.resolve());
 
   useEffect(() => {
     setActiveBriefId(id);
@@ -126,11 +130,10 @@ function WorkspaceContent({ id, onNotify }) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
     fetchBrief(id)
       .then((data) => {
         if (!active) return;
+        briefRef.current = data;
         setBrief(data);
         cacheBrief(data);
         setActiveItemId(
@@ -168,6 +171,7 @@ function WorkspaceContent({ id, onNotify }) {
     setError(null);
     try {
       const data = await fetchBrief(id);
+      briefRef.current = data;
       setBrief(data);
       cacheBrief(data);
       setActiveItemId(pickInitialItemId(data));
@@ -185,6 +189,7 @@ function WorkspaceContent({ id, onNotify }) {
       const latest = err?.details?.current_brief;
       if (latest) {
         invalidateVersionCaches(latest.id, brief?.version || 1);
+        briefRef.current = latest;
         setBrief(latest);
         cacheBrief(latest);
         setVersionConflictMsg(
@@ -194,6 +199,7 @@ function WorkspaceContent({ id, onNotify }) {
         try {
           const fresh = await fetchBrief(id);
           invalidateVersionCaches(id, brief?.version || 1);
+          briefRef.current = fresh;
           setBrief(fresh);
           cacheBrief(fresh);
           setVersionConflictMsg(
@@ -286,30 +292,46 @@ function WorkspaceContent({ id, onNotify }) {
   const applyUpdatedBrief = useCallback(
     (updated) => {
       if (!updated) return;
-      if ((updated.version || 1) !== (brief?.version || 1)) {
-        invalidateVersionCaches(updated.id, brief?.version || 1);
+      const prevVersion = briefRef.current?.version || 1;
+      if ((updated.version || 1) !== prevVersion) {
+        invalidateVersionCaches(updated.id, prevVersion);
       }
+      briefRef.current = updated;
       setBrief(updated);
       cacheBrief(updated);
     },
-    [brief, cacheBrief, invalidateVersionCaches]
+    [cacheBrief, invalidateVersionCaches]
   );
 
+  // Serialize PATCH mutations so rapid checklist toggles / field saves never send stale If-Match versions.
+  const enqueuePatch = useCallback((task) => {
+    const run = patchQueueRef.current.then(task, task);
+    patchQueueRef.current = run.catch(() => {});
+    return run;
+  }, []);
+
   const handleSaveField = async (fieldKey, newValue) => {
-    if (!brief) return;
+    if (!briefRef.current) return;
     setIsSaving(true);
     try {
-      const nextEditable = {
-        ...brief.editable_brief,
-        [fieldKey]: {
-          ...brief.editable_brief[fieldKey],
-          value: newValue,
-          edited: true,
-        },
-      };
-      const updated = await patchBrief(brief.id, { editable_brief: nextEditable }, brief);
-      applyUpdatedBrief(updated);
-      onNotify?.('Brief saved \u00b7 readiness updated');
+      await enqueuePatch(async () => {
+        const current = briefRef.current;
+        if (!current) return;
+        const existing = current.editable_brief[fieldKey];
+        const isResetToTbc =
+          newValue === 'To be confirmed' && existing?.status !== 'confirmed';
+        const nextEditable = {
+          ...current.editable_brief,
+          [fieldKey]: {
+            ...existing,
+            value: newValue,
+            edited: !isResetToTbc,
+          },
+        };
+        const updated = await patchBrief(current.id, { editable_brief: nextEditable }, current);
+        applyUpdatedBrief(updated);
+        onNotify?.(isResetToTbc ? 'Field reset to To be confirmed' : 'Brief saved \u00b7 readiness updated');
+      });
     } catch (err) {
       if (!(await handleVersionConflict(err))) {
         onNotify?.(err?.message || 'Could not save edit');
@@ -320,38 +342,70 @@ function WorkspaceContent({ id, onNotify }) {
   };
 
   const handleToggleChecklist = async (entryId) => {
-    if (!brief) return;
-    const nextChecklist = (brief.checklist || []).map((entry) =>
-      entry.id === entryId ? { ...entry, done: !entry.done } : entry
+    const visibleChecklist = brief?.checklist || briefRef.current?.checklist || [];
+    const targetEntry = visibleChecklist.find((entry) => entry.id === entryId);
+    if (!targetEntry) return;
+    const targetDone = !targetEntry.done;
+
+    setBrief((prev) =>
+      prev
+        ? {
+            ...prev,
+            checklist: (prev.checklist || []).map((entry) =>
+              entry.id === entryId ? { ...entry, done: targetDone } : entry
+            ),
+          }
+        : prev
     );
-    setBrief((prev) => ({ ...prev, checklist: nextChecklist }));
+
     try {
-      const updated = await patchBrief(brief.id, { checklist: nextChecklist }, brief);
-      applyUpdatedBrief(updated);
-      onNotify?.('Checklist updated');
+      await enqueuePatch(async () => {
+        const current = briefRef.current;
+        if (!current) return;
+        const nextChecklist = (current.checklist || []).map((entry) =>
+          entry.id === entryId ? { ...entry, done: targetDone } : entry
+        );
+        const updated = await patchBrief(current.id, { checklist: nextChecklist }, current);
+        applyUpdatedBrief(updated);
+        onNotify?.('Checklist updated');
+      });
     } catch (err) {
       if (!(await handleVersionConflict(err))) {
-        setBrief(brief);
+        setBrief(briefRef.current);
         onNotify?.('Failed to update checklist');
       }
     }
   };
 
   const handleAddChecklistItem = async (text) => {
-    if (!brief) return;
+    const snapshot = briefRef.current;
+    if (!snapshot) return;
     const newEntry = {
       id: `k-${Date.now()}`,
       text,
       item_id: null,
       done: false,
     };
-    const nextChecklist = [...(brief.checklist || []), newEntry];
+
+    setBrief((prev) =>
+      prev ? { ...prev, checklist: [...(prev.checklist || []), newEntry] } : prev
+    );
+
     try {
-      const updated = await patchBrief(brief.id, { checklist: nextChecklist }, brief);
-      applyUpdatedBrief(updated);
-      onNotify?.('Added deliverable');
+      await enqueuePatch(async () => {
+        const current = briefRef.current;
+        if (!current) return;
+        const existing = current.checklist || [];
+        const nextChecklist = existing.some((item) => item.id === newEntry.id)
+          ? existing
+          : [...existing, newEntry];
+        const updated = await patchBrief(current.id, { checklist: nextChecklist }, current);
+        applyUpdatedBrief(updated);
+        onNotify?.('Added deliverable');
+      });
     } catch (err) {
       if (!(await handleVersionConflict(err))) {
+        setBrief(briefRef.current);
         onNotify?.('Failed to add deliverable');
       }
     }
@@ -465,12 +519,17 @@ function WorkspaceContent({ id, onNotify }) {
   // Freeze & Share handlers
   const versionCount = brief?.version || (brief?.revisions?.length || 0) + 1;
   const frozenSnapshot = brief ? frozenByKey[`${brief.id}:${versionCount}`] || null : null;
-  const shareLinks = brief ? getSharesForBrief(brief.id) : [];
+  const shareLinks = useMemo(
+    () => (brief ? getSharesForBrief(brief.id) : []),
+    [brief, getSharesForBrief]
+  );
   const shareLinksRef = useRef(shareLinks);
-  shareLinksRef.current = shareLinks;
-
   const shareBriefRef = useRef(brief);
-  shareBriefRef.current = brief;
+
+  useEffect(() => {
+    shareLinksRef.current = shareLinks;
+    shareBriefRef.current = brief;
+  }, [shareLinks, brief]);
 
   useEffect(() => {
     if (!freezeModalOpen || !shareBriefRef.current) return;
@@ -645,10 +704,10 @@ function WorkspaceContent({ id, onNotify }) {
               </div>
             )}
 
-            {/* Top Workspace Glass Capsule (Round 2 layout restored) */}
-            <section className="relative z-30 liquid-glass rounded-xl p-4 sm:p-6 mb-6 flex flex-col gap-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+            {/* Top Workspace Glass Capsule (Compact 2-row layout for laptops + full mobile wrapping) */}
+            <section className="relative z-30 liquid-glass rounded-xl p-3.5 sm:p-5 mb-4 sm:mb-5 flex flex-col gap-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-col gap-1 min-w-0 flex-1">
                   <nav
                     aria-label="Breadcrumb"
                     className="flex flex-wrap items-center gap-1.5 text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted"
@@ -663,13 +722,18 @@ function WorkspaceContent({ id, onNotify }) {
                     <span className="px-2 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted text-label-sm">
                       {projectLabel}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted font-mono text-mono-sm">
+                    <button
+                      type="button"
+                      onClick={() => setRevisionsOpen(true)}
+                      title="View revision history drawer"
+                      className="px-2 py-0.5 rounded-full bg-light-surface-muted dark:bg-dark-surface-muted font-mono text-mono-sm hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint cursor-pointer transition-colors"
+                    >
                       v{versionCount}
-                    </span>
+                    </button>
                     {brief.is_demo && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint">
                         <Sparkles className="w-3 h-3" aria-hidden="true" />
-                        Demo preview — simulated results
+                        Sample demo (Sweet Crumbs) &mdash; paste your own in New brief
                       </span>
                     )}
                   </nav>
@@ -679,51 +743,149 @@ function WorkspaceContent({ id, onNotify }) {
                   </h1>
                 </div>
 
-                <ReadinessBadge readiness={liveReadiness} />
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <ReadinessBadge readiness={liveReadiness} />
+                  <ExportBar
+                    brief={brief}
+                    isFrozen={Boolean(frozenSnapshot)}
+                    showFreezeButton={false}
+                    onOpenFreezeShare={() => {
+                      setFreezeShareError(null);
+                      setJustFrozen(false);
+                      setFreezeModalOpen(true);
+                    }}
+                    onNotify={onNotify}
+                  />
+                </div>
               </div>
 
-              <div className="pt-3 border-t border-light-outline dark:border-dark-outline flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                <div className="flex flex-col gap-1.5 min-w-0">
-                  <p className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                    Review the audit, clarify open decisions in Questions, then merge client replies. Open Project Insights before freezing your scope.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileMessageMode(false);
-                        setActiveTab('evolution');
-                      }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-semibold cursor-pointer transition-colors ${
-                        activeTab === 'evolution'
-                          ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                          : 'bg-light-primary-tint dark:bg-dark-primary-tint text-light-on-primary-tint dark:text-dark-on-primary-tint hover:brightness-95'
-                      }`}
-                    >
-                      <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      {pendingProposal ? 'Review pending reply merge' : 'Merge client reply'}
-                    </button>
-                    <Link
-                      to={`/insights/${encodeURIComponent(brief.id)}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full liquid-glass text-label-sm font-semibold text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
-                    >
-                      <LineChart className="w-3.5 h-3.5" aria-hidden="true" />
-                      Project Insights &rarr;
-                    </Link>
-                  </div>
-                </div>
+              <div className="pt-2.5 border-t border-light-outline dark:border-dark-outline">
+                {/* Compact 6-Step Journey Bar (tight spacing, clean chevron connectors) */}
+                <div
+                  className="flex flex-wrap items-center justify-start gap-1 sm:gap-1.5"
+                  aria-label="Project scoping workflow"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMessageMode(false);
+                      setActiveTab('audit');
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-full text-label-sm font-semibold whitespace-nowrap inline-flex items-center justify-center cursor-pointer transition-colors ${
+                      activeTab === 'audit'
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm'
+                        : 'bg-light-surface-muted/80 dark:bg-dark-surface-muted text-light-on-surface dark:text-dark-on-surface hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint'
+                    }`}
+                  >
+                    1. Audit
+                  </button>
 
-                <ExportBar
-                  brief={brief}
-                  isFrozen={Boolean(frozenSnapshot)}
-                  onOpenRevisions={() => setRevisionsOpen(true)}
-                  onOpenFreezeShare={() => {
-                    setFreezeShareError(null);
-                    setJustFrozen(false);
-                    setFreezeModalOpen(true);
-                  }}
-                  onNotify={onNotify}
-                />
+                  <ChevronRight
+                    className="hidden sm:block w-3.5 h-3.5 text-light-on-surface-muted/65 dark:text-dark-on-surface-muted/65 shrink-0"
+                    aria-hidden="true"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMessageMode(false);
+                      setActiveTab('brief');
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-full text-label-sm font-semibold whitespace-nowrap inline-flex items-center justify-center cursor-pointer transition-colors ${
+                      activeTab === 'brief'
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm'
+                        : 'bg-light-surface-muted/80 dark:bg-dark-surface-muted text-light-on-surface dark:text-dark-on-surface hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint'
+                    }`}
+                  >
+                    2. Brief
+                  </button>
+
+                  <ChevronRight
+                    className="hidden sm:block w-3.5 h-3.5 text-light-on-surface-muted/65 dark:text-dark-on-surface-muted/65 shrink-0"
+                    aria-hidden="true"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMessageMode(false);
+                      setActiveTab('questions');
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-full text-label-sm font-semibold whitespace-nowrap inline-flex items-center justify-center cursor-pointer transition-colors ${
+                      activeTab === 'questions'
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm'
+                        : 'bg-light-surface-muted/80 dark:bg-dark-surface-muted text-light-on-surface dark:text-dark-on-surface hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint'
+                    }`}
+                  >
+                    3. Questions
+                  </button>
+
+                  <ChevronRight
+                    className="hidden sm:block w-3.5 h-3.5 text-light-on-surface-muted/65 dark:text-dark-on-surface-muted/65 shrink-0"
+                    aria-hidden="true"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMessageMode(false);
+                      setActiveTab('evolution');
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-full text-label-sm font-semibold whitespace-nowrap inline-flex items-center justify-center cursor-pointer transition-colors ${
+                      activeTab === 'evolution'
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm'
+                        : pendingProposal
+                        ? 'bg-unclear-tint dark:bg-dark-surface-muted text-unclear-text dark:text-unclear-highlight border border-unclear/40'
+                        : 'bg-light-surface-muted/80 dark:bg-dark-surface-muted text-light-on-surface dark:text-dark-on-surface hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint'
+                    }`}
+                  >
+                    {pendingProposal ? '4. Review Reply' : '4. Replies'}
+                  </button>
+
+                  <ChevronRight
+                    className="hidden sm:block w-3.5 h-3.5 text-light-on-surface-muted/65 dark:text-dark-on-surface-muted/65 shrink-0"
+                    aria-hidden="true"
+                  />
+
+                  <Link
+                    to={`/insights/${encodeURIComponent(brief.id)}`}
+                    className="px-2.5 sm:px-3 py-1.5 rounded-full liquid-glass text-label-sm font-semibold text-light-primary dark:text-dark-primary hover:bg-light-primary-tint/50 dark:hover:bg-dark-primary-tint/50 whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <LineChart className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    5. Insights &amp; Plan
+                  </Link>
+
+                  <ChevronRight
+                    className="hidden sm:block w-3.5 h-3.5 text-light-on-surface-muted/65 dark:text-dark-on-surface-muted/65 shrink-0"
+                    aria-hidden="true"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFreezeShareError(null);
+                      setJustFrozen(false);
+                      setFreezeModalOpen(true);
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-full text-label-sm font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                      frozenSnapshot
+                        ? 'bg-confirmed-tint dark:bg-dark-surface-muted border border-confirmed-text/40 text-confirmed dark:text-confirmed-highlight'
+                        : 'liquid-glass border border-light-primary/40 dark:border-dark-primary/40 text-light-primary dark:text-dark-primary hover:bg-light-primary-tint/50 dark:hover:bg-dark-primary-tint/50'
+                    }`}
+                  >
+                    {frozenSnapshot ? (
+                      <>
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>6. Locked &middot; v{versionCount}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>6. Lock &amp; Share</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </section>
 
@@ -750,39 +912,100 @@ function WorkspaceContent({ id, onNotify }) {
                 { key: 'audit', label: 'Audit', count: auditCount },
                 { key: 'brief', label: 'Brief & Checklist', count: briefFieldCount },
                 { key: 'questions', label: 'Questions', count: questionCount },
-                { key: 'evolution', label: 'Evolution', count: versionCount },
+                { key: 'evolution', label: 'Replies & Versions', count: versionCount },
               ]}
+              onGoToBriefTab={() => {
+                setMobileMessageMode(false);
+                setActiveTab('brief');
+              }}
+              onGoToQuestionsTab={() => {
+                setMobileMessageMode(false);
+                setActiveTab('questions');
+              }}
             >
-              {activeTab === 'audit' && (
+              <div className={activeTab === 'audit' ? 'flex flex-col gap-4' : 'hidden'}>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-light-surface-muted/60 dark:bg-dark-surface-muted/60 border border-light-outline/60 dark:border-dark-outline/60">
+                  <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    Green = clear &middot; Yellow = vague &middot; Red = missing. Tap any card to highlight the client&apos;s words.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMessageMode(false);
+                      setActiveTab('brief');
+                    }}
+                    className="text-label-sm font-semibold text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap cursor-pointer"
+                  >
+                    Next: Edit Brief &rarr;
+                  </button>
+                </div>
                 <AuditPanel
+                  brief={brief}
                   confirmedItems={brief.confirmed_items}
                   unclearItems={brief.unclear_items}
                   missingItems={brief.missing_items}
                   unverifiedItems={brief.unverified_items}
                   activeItemId={activeItemId}
                   onSelectItem={(item) => selectAuditItem(item, false)}
+                  onGoToBriefTab={() => {
+                    setMobileMessageMode(false);
+                    setActiveTab('brief');
+                  }}
+                  onGoToQuestionsTab={() => {
+                    setMobileMessageMode(false);
+                    setActiveTab('questions');
+                  }}
                   cardRefs={cardRefs}
                 />
-              )}
+              </div>
 
-              {activeTab === 'brief' && (
-                <div className="flex flex-col gap-6">
-                  <EditableBrief
-                    editableBrief={brief.editable_brief}
-                    isSaving={isSaving}
-                    onSaveField={handleSaveField}
-                    onInspectItem={handleSelectQuoteFromMessage}
-                  />
-                  <Checklist
-                    items={brief.checklist}
-                    onToggle={handleToggleChecklist}
-                    onAddItem={handleAddChecklistItem}
-                    onInspectItem={handleSelectQuoteFromMessage}
-                  />
+              <div className={activeTab === 'brief' ? 'flex flex-col gap-5' : 'hidden'}>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-light-surface-muted/60 dark:bg-dark-surface-muted/60 border border-light-outline/60 dark:border-dark-outline/60">
+                  <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    Missing answers stay &ldquo;To be confirmed&rdquo; so you never guess before quoting.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMessageMode(false);
+                      setActiveTab('questions');
+                    }}
+                    className="text-label-sm font-semibold text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap cursor-pointer"
+                  >
+                    Next: Questions for Client &rarr;
+                  </button>
                 </div>
-              )}
+                <EditableBrief
+                  editableBrief={brief.editable_brief}
+                  isSaving={isSaving}
+                  onSaveField={handleSaveField}
+                  onInspectItem={handleSelectQuoteFromMessage}
+                />
+                <Checklist
+                  items={brief.checklist}
+                  disabled={isSaving}
+                  onToggle={handleToggleChecklist}
+                  onAddItem={handleAddChecklistItem}
+                  onInspectItem={handleSelectQuoteFromMessage}
+                />
+              </div>
 
-              {activeTab === 'questions' && (
+              <div className={activeTab === 'questions' ? 'flex flex-col gap-4' : 'hidden'}>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-light-surface-muted/60 dark:bg-dark-surface-muted/60 border border-light-outline/60 dark:border-dark-outline/60">
+                  <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    Send these ready-made questions on WhatsApp or email to clear up open gaps.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMessageMode(false);
+                      setActiveTab('evolution');
+                    }}
+                    className="text-label-sm font-semibold text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap cursor-pointer"
+                  >
+                    Next: Paste Client Reply &rarr;
+                  </button>
+                </div>
                 <QuestionList
                   brief={brief}
                   onSelectRelatedItem={handleSelectQuoteFromMessage}
@@ -792,9 +1015,20 @@ function WorkspaceContent({ id, onNotify }) {
                   }}
                   onNotify={onNotify}
                 />
-              )}
+              </div>
 
-              {activeTab === 'evolution' && (
+              <div className={activeTab === 'evolution' ? 'flex flex-col gap-4' : 'hidden'}>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-light-surface-muted/60 dark:bg-dark-surface-muted/60 border border-light-outline/60 dark:border-dark-outline/60">
+                  <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    Paste your client&apos;s reply below to see suggested updates before applying them.
+                  </span>
+                  <Link
+                    to={`/insights/${encodeURIComponent(brief.id)}`}
+                    className="text-label-sm font-semibold text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
+                  >
+                    Next: Conflicts &amp; Plan &rarr;
+                  </Link>
+                </div>
                 <BriefEvolution
                   brief={brief}
                   isSaving={isSaving}
@@ -818,7 +1052,7 @@ function WorkspaceContent({ id, onNotify }) {
                   onRejectProposal={handleRejectProposal}
                   onDismissReplyError={() => setReplyError(null)}
                 />
-              )}
+              </div>
             </SplitPane>
           </>
         ) : null}

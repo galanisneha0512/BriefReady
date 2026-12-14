@@ -35,12 +35,16 @@ A freelancer or small agency pastes a client's messy WhatsApp, email, or Slack m
 
 ## Screenshots
 
-### 1. Request Composer (Light & Dark) & Live Verification Scan
-Paste any client message, pick a project type, or test edge cases with one click while the 4-stage pipeline normalizes input and verifies every extracted quote.
+### 1. Request Composer (Light & Dark), Project Types & Live Verification Scan
+Paste any client message, pick a project type (`Website`, `Mobile App`, `Design`, or `General`), or test edge cases with one click while the 4-stage pipeline normalizes wording and verifies every quote.
 
-| Request Composer (Light) | Request Composer (Dark) | Live Verification Scan |
+| Request Composer — Hero (Light) | Request Composer — Hero (Dark) | Project Types & Sample Loader |
 |---|---|---|
-| ![Home Request Composer (Light)](docs/screenshots/home-light.jpg) | ![Home Request Composer (Dark)](docs/screenshots/home-dark.jpg) | ![Live Verification Scan](docs/screenshots/analyzing-scan.jpg) |
+| ![Home Request Composer Light](docs/screenshots/home-light.jpg) | ![Home Request Composer Dark](docs/screenshots/home-dark.jpg) | ![Request Composer and Project Types](docs/screenshots/home-composer-light.jpg) |
+
+| Verification Scan (Light) | Verification Scan (Dark) | Split-Pane Audit Workspace (Dark) |
+|---|---|---|
+| ![Live Verification Scan Light](docs/screenshots/analyzing-scan.jpg) | ![Live Verification Scan Dark](docs/screenshots/analyzing-scan-dark.jpg) | ![Audit Workspace Dark Mode](docs/screenshots/workspace-audit-dark.jpg) |
 
 ### 2. Multilingual Hinglish, Vague / Empty Inputs & Guardrail Resilience
 Handles real-world Indian freelance chats (Hinglish + Devanagari), highlights vague or off-domain phrasing without inventing answers, scores empty greetings cleanly at `0/100` (`No quotes to verify yet`), and neutralizes prompt-injection attempts.
@@ -64,9 +68,9 @@ Everything needed to clarify scope sits inside one guided workspace flow (`1. Au
 |---|---|---|
 | ![Client Reply Merger Workspace](docs/screenshots/workspace-reply-merger.jpg) | ![Reply Merger Analyzing Process](docs/screenshots/reply-merger-analyzing.jpg) | ![Reply Merger Verified Diff Preview](docs/screenshots/reply-merger-diff-preview.jpg) |
 
-| Brief Evolution Overview & Follow-Up Replies (`v7`) | Version Diff Timeline (`v1 -> v4`) with Rollback |
-|---|---|
-| ![Brief Evolution Overview and Replies](docs/screenshots/workspace-evolution-overview.jpg) | ![Version Diff Timeline with Score Transitions](docs/screenshots/workspace-version-timeline.jpg) |
+| Evolution Overview & Follow-Ups (`v7`) | Version Diff Timeline (`v1 -> v4`) | Slide-Over Revision History Drawer (`Restore`) |
+|---|---|---|
+| ![Brief Evolution Overview and Replies](docs/screenshots/workspace-evolution-overview.jpg) | ![Version Diff Timeline with Score Transitions](docs/screenshots/workspace-version-timeline.jpg) | ![Revision History Drawer with Restore](docs/screenshots/workspace-revision-drawer.jpg) |
 
 ### 4. Project Insights: Scope Conflicts, 4-Phase Dependency Plan & Blocker Traceability
 Review quote-grounded contradictions and feasibility risks alongside an interactive 4-phase dependency graph separating **Client prerequisites** from **Builder tasks**, complete with blocker reasons and brief traceability.
@@ -80,46 +84,65 @@ Review quote-grounded contradictions and feasibility risks alongside an interact
 | ![Four-Phase Dependency Graph Light](docs/screenshots/insights-plan-dag.jpg) | ![Four-Phase Dependency Graph Dark](docs/screenshots/insights-plan-dag-dark.jpg) |
 
 ### 5. SHA-256 Baseline Freeze, Expiring Share Links & Saved Briefs History
-Lock an immutable baseline before quoting or starting delivery, issue revocable public `/shared/:token` URLs, inspect revision summaries, and manage saved session briefs with risk filtering and sorting.
+Lock an immutable baseline before quoting or starting delivery, issue revocable public `/shared/:token` URLs, review saved session briefs with risk filtering and sorting, and inspect version summaries in dark mode.
 
-| Requirements Freeze (SHA-256) & Share Modal | Saved Briefs History Table (`10` Briefs) | Revision Summary & Evolution Metrics |
+| Requirements Freeze (SHA-256) & Share Modal | Saved Briefs History Table (`10` Briefs) | Evolution Overview (Dark Mode `v1`) |
 |---|---|---|
-| ![Freeze Baseline and Share Modal](docs/screenshots/freeze-share-modal.jpg) | ![Saved Briefs History Table](docs/screenshots/history-saved-briefs.jpg) | ![Brief Evolution Overview](docs/screenshots/workspace-evolution.jpg) |
+| ![Freeze Baseline and Share Modal](docs/screenshots/freeze-share-modal.jpg) | ![Saved Briefs History Table](docs/screenshots/history-saved-briefs.jpg) | ![Brief Evolution Overview Dark Mode](docs/screenshots/workspace-evolution.jpg) |
 
 ### 6. Mobile Responsive Experience (Light & Dark Modes)
-Purpose-built mobile navigation with compact segmented tabs (`Message / Audit / Brief / Ask / Replies`) and a sticky bottom bar across Workspace, History, Project Insights, and How It Works.
+Purpose-built mobile navigation with compact segmented tabs (`Message / Audit / Brief / Ask / Replies`) and a sticky bottom bar across Workspace, Project Insights, History, and How It Works.
 
-| Workspace (Light) | Workspace History (Dark) | Message Highlights (Dark) | How It Works (Light) |
+| Workspace Audit (Light) | Message Highlights (Dark) | Project Insights Verdict (Dark) | How It Works Guide (Light) |
 |---|---|---|---|
-| ![Mobile Workspace Light](docs/screenshots/mobile-workspace-light.jpg) | ![Mobile History Dark](docs/screenshots/mobile-history-dark.jpg) | ![Mobile Highlights Dark](docs/screenshots/mobile-workspace-dark.jpg) | ![Mobile Guide Light](docs/screenshots/mobile-how-it-works-light.jpg) |
+| ![Mobile Workspace Light](docs/screenshots/mobile-workspace-light.jpg) | ![Mobile Workspace Dark](docs/screenshots/mobile-workspace-dark.jpg) | ![Mobile Project Insights Dark](docs/screenshots/mobile-insights-dark.jpg) | ![Mobile How It Works Light](docs/screenshots/mobile-how-it-works-light.jpg) |
 
 ---
 
 ## How it works
 
-```text
-Initial Client Message (React 19 + Vite)
-   │
-   ▼  POST /api/analyze  (X-Session-Id UUID, Idempotency-Key, 5 req/60s rate limit)
-1. Normalise text (NFC, curly quotes, odd spaces) & fence input   ai/normalizer.py
-2. Build 6-pillar rubric prompts + worked example                  ai/rubric.py, ai/prompts.py
-3. Gemini extracts structured JSON (strict response_schema)        ai/gemini_client.py
-4. Python verifies every quote verbatim + fills missing gaps       ai/verifier.py
-5. Compute readiness (25/20/20/15/15/5), build brief & questions   ai/scoring.py, brief_builder.py, questions.py
-6. Persist versioned Brief to MongoDB Atlas (Motor)                backend/app/services/brief_repo.py
-   │
-   ├──► Multi-Turn Reply Merger (Workspace -> Replies & Versions)
-   │      POST /api/briefs/{id}/replies -> propose verified delta  ai/merger.py
-   │      POST .../apply (If-Match: version) -> new Revision + score recalculation
-   │
-   ├──► Project Insights (Conflicts & 4-Phase Dependency Plan)
-   │      GET  /api/briefs/{id}/conflicts -> contradictions & risks ai/conflicts.py
-   │      POST /api/briefs/{id}/plan      -> cycle-free 4-phase DAG ai/planner.py
-   │
-   └──► Baseline Freeze & Read-Only Share
-          POST /api/briefs/{id}/freeze -> SHA-256 snapshot          backend/app/services/freeze_service.py
-          POST /api/briefs/{id}/shares -> expiring /shared/:token   backend/app/services/share_service.py
+BriefReady is built around one anti-hallucination rule: **never invent scope where the client was silent or vague.** Instead of asking a chatbot to write a spec, every claim must pass a **two-stage extraction + deterministic Python substring verification** pipeline before it can appear as evidence.
+
+### 1. Guided 6-Step Workspace Journey
+
+| Step | Surface | What Happens |
+|---|---|---|
+| **1. Audit** | Workspace (`Audit`) | Normalizes messy English/Hinglish/Devanagari input, classifies 17 scope rubric points into **Confirmed**, **Unclear**, or **Missing**, and highlights exact verbatim quotes in the source message. |
+| **2. Brief** | Workspace (`Brief & Checklist`) | Builds a structured 6-pillar brief (locking missing slots as `"To be confirmed"`) plus a deliverables checklist solely from verified items; manual edits live-recalculate the 0–100 score. |
+| **3. Questions** | Workspace (`Questions`) | Ranks 3–5 high-impact clarifying questions (`P1–P5`) from unresolved gaps for 1-click Copy, WhatsApp, or Email follow-up. |
+| **4. Replies** | Workspace (`Replies & Versions`) | Pastes any follow-up WhatsApp/email reply into `ReplyMerger`, previews quote-verified diffs (`promoted`, `updated`, `reopened`) and projected score change, and records an immutable `Revision` only on human approval. |
+| **5. Insights & Plan** | Project Insights (`/insights/:id`) | Audits cross-pillar **Contradictions** and **Feasibility Risks** side-by-side (`ai/conflicts.py`) and generates a cycle-free **4-Phase Dependency Plan** (`ai/planner.py`) separating **Client prerequisites** from **Builder tasks**. |
+| **6. Lock & Share** | Workspace (`Share -> Freeze`) | Locks the confirmed scope into an append-only snapshot with a **SHA-256 checksum** and issues revocable, expiring read-only `/shared/:token` links guarded by `If-Match` concurrency checks. |
+
+### 2. Two-Stage Anti-Hallucination & Round 3 Architecture
+
+```mermaid
+flowchart LR
+    U["Client Message<br/>(WhatsApp / Email / Hinglish)"] --> N["1. Normalizer & Fencing<br/>ai/normalizer.py + prompts.py"]
+    N --> G["2. Strict-Schema Gemini Extraction<br/>ai/gemini_client.py"]
+    G --> V{"3. Deterministic Quote Verifier<br/>ai/verifier.py"}
+    V -- "Verbatim match found" --> C["Confirmed / Unclear Item<br/>with [start, end) offsets"]
+    V -- "Quote missing or hallucinated" --> Q["Quarantined in unverified_items<br/>+ Missing Rubric Fill"]
+    C --> S["4. Deterministic Scorer & Builders<br/>ai/scoring.py · brief_builder.py · questions.py"]
+    Q --> S
+    S --> DB[("MongoDB Atlas<br/>Versioned Brief v1")]
+    DB --> M["Reply Merger<br/>ai/merger.py (v1 -> v2 -> v3)"]
+    DB --> P["Conflicts & 4-Phase DAG Plan<br/>ai/conflicts.py · planner.py"]
+    DB --> F["SHA-256 Freeze & /shared/:token<br/>freeze_service.py · share_service.py"]
 ```
+
+### 3. Six-Pillar Readiness Rubric (`0–100`)
+
+Readiness is computed deterministically in code (`ai/scoring.py`) — never guessed by an LLM. **Confirmed** items earn `1.0` credit, **Unclear** hints earn `0.25` credit, and **Missing** or **Unverified** items earn `0.0`:
+
+| Pillar | Weight | Decisions Audited |
+|---|---|---|
+| **Functional Scope** | `25%` | Core features & how key actions work |
+| **Deliverables** | `20%` | Scope size/pages, design style, & done/revision criteria |
+| **Timeline** | `20%` | Exact launch date & client review turnaround |
+| **Budget** | `15%` | Budget range & payment schedule/terms |
+| **Assets & Hosting** | `15%` | Content supplier, domain, hosting, & ownership |
+| **Identity** | `5%` | Client/brand name & target audience |
 
 ---
 

@@ -113,7 +113,14 @@ def _classify_date_role(text: str, start: int, end: int, prev_end: int = 0) -> s
         return "review"
     if _START_ROLE_RE.search(window):
         return "start"
-    if _ASSET_ROLE_RE.search(window) and not _DEADLINE_ROLE_RE.search(window):
+    # Delivering client assets is not the same as delivering the project.
+    explicit_launch = re.search(
+        r"\b(?:launch|go\s+live|website\s+delivery|project\s+delivery)\b",
+        window,
+        re.IGNORECASE,
+    )
+
+    if _ASSET_ROLE_RE.search(window) and not explicit_launch:
         return "asset_handoff"
     if _DEADLINE_ROLE_RE.search(window):
         return "deadline"
@@ -384,6 +391,34 @@ def _verify_quote(
 # Pass 1: Rule-based pass
 # ----------------------------------------------------------------------------
 
+def _is_superseded(
+    brief: AnalysisResult,
+    source_id: str | None,
+    start: int,
+    end: int,
+) -> bool:
+    """Exclude historical evidence only when covered by an approved replacement."""
+
+    def covers(item):
+        return (
+            item.verified
+            and item.source_id == source_id
+            and item.start is not None
+            and item.end is not None
+            and item.start <= start
+            and end <= item.end
+        )
+
+    # Evidence still referenced by active items must remain available.
+    if any(
+        covers(item)
+        for item in brief.confirmed_items + brief.unclear_items
+    ):
+        return False
+
+    return any(covers(item) for item in brief.superseded_items)
+
+
 def detect_rule_conflicts(brief: AnalysisResult) -> list[Conflict]:
     """
     Cheap, deterministic checks for conflicting dates, conflicting budget amounts,
@@ -396,7 +431,13 @@ def detect_rule_conflicts(brief: AnalysisResult) -> list[Conflict]:
     # 1. Conflicting dates across all messages
     all_dates: list[_DateMention] = []
     for sid, text in sources:
-        all_dates.extend(_extract_dates(sid, text))
+        all_dates.extend(
+            mention
+            for mention in _extract_dates(sid, text)
+            if not _is_superseded(
+                brief, sid, mention.start, mention.end
+            )
+        )
 
     for i in range(len(all_dates)):
         for j in range(i + 1, len(all_dates)):
@@ -432,7 +473,13 @@ def detect_rule_conflicts(brief: AnalysisResult) -> list[Conflict]:
     # 2. Conflicting monetary amounts / disjoint budget ranges
     all_amounts: list[_AmountMention] = []
     for sid, text in sources:
-        all_amounts.extend(_extract_amounts(sid, text))
+        all_amounts.extend(
+            mention
+            for mention in _extract_amounts(sid, text)
+            if not _is_superseded(
+                brief, sid, mention.start, mention.end
+            )
+        )
 
     for i in range(len(all_amounts)):
         for j in range(i + 1, len(all_amounts)):
@@ -534,6 +581,12 @@ async def detect_conflicts(
             continue
         if _spans_overlap(qa, qb):
             dropped_unverified += 1
+            continue
+
+        if (
+            _is_superseded(brief, qa.source_id, qa.start, qa.end)
+            or _is_superseded(brief, qb.source_id, qb.start, qb.end)
+        ):
             continue
 
         candidate = Conflict(

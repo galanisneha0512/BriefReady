@@ -491,6 +491,10 @@ class AnalysisResult(BaseModel):
     # Follow-up client messages whose verified quotes are referenced via Item.source_id.
     messages: list[MessageSource] = Field(default_factory=list)
 
+    # Historical evidence replaced by explicitly approved confirmed changes.
+    # Retained for auditability, but no longer treated as active scope.
+    superseded_items: list[Item] = Field(default_factory=list)
+
     @model_validator(mode="after")
     def _items_in_right_bucket(self) -> "AnalysisResult":
         # Guarantee for the frontend: the list an item sits in always matches

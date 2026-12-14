@@ -114,3 +114,22 @@ def test_report_does_not_count_the_joiner_we_deliberately_keep():
     family = "\U0001F469\u200d\U0001F469\u200d\U0001F467"
     _, report = normalize_with_report(family)
     assert report.changed is False
+
+def test_normalization_idempotence_after_invisible_removal():
+    from ai.normalizer import normalize_text
+
+    cases = [
+        "Cafe\u200b\u0301",
+        "Cafe\ufeff\u0301",
+        "Cafe\u2060\u0301",
+        "Cafe\u00ad\u0301",
+        "Cafe\x00\u0301",
+        "Cafe\u0301",
+        "Need a website 👨‍👩‍👧‍👦",
+        "मुझे वेबसाइट चाहिए",
+        "Budget ₹25,000",
+    ]
+
+    for raw in cases:
+        normalized = normalize_text(raw)
+        assert normalize_text(normalized) == normalized

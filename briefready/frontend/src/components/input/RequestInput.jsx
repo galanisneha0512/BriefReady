@@ -5,6 +5,7 @@ import { Button } from '../common/Button';
 import { ProjectTypeSelect } from './ProjectTypeSelect';
 
 const MAX_CHARS = 5000;
+const countCharacters = (value) => Array.from(value).length;
 const QUICK_SAMPLE_KEYS = ['sweet-crumbs', 'brew-bros', 'contradiction-app', 'prompt-injection'];
 
 /**
@@ -46,13 +47,15 @@ export function RequestInput({
   }, []);
 
   const handleAnalyze = () => {
+    if (isSubmitting) return;
+
     const trimmed = message.trim();
     if (!trimmed) {
       setValidationError('Please paste a client message first.');
       textareaRef.current?.focus();
       return;
     }
-    if (trimmed.length > MAX_CHARS) {
+    if (countCharacters(trimmed) > MAX_CHARS) {
       setValidationError(`Client message must not exceed ${MAX_CHARS.toLocaleString()} characters.`);
       textareaRef.current?.focus();
       return;
@@ -70,23 +73,38 @@ export function RequestInput({
   };
 
   const handlePaste = async () => {
+    if (isSubmitting) return;
+
     try {
       const clip = await navigator.clipboard.readText();
-      if (clip) {
-        onMessageChange(clip.slice(0, MAX_CHARS));
-        setValidationError(null);
-        onNotify?.('Pasted from clipboard');
+
+      if (!clip.trim()) {
+        setValidationError('Your clipboard is empty. Copy a client message first.');
         return;
       }
+
+      if (countCharacters(clip.trim()) > MAX_CHARS) {
+        setValidationError(
+          'Clipboard text exceeds 5,000 characters. Please shorten it before pasting. Your existing message has been preserved.'
+        );
+        return;
+      }
+
+      onMessageChange(clip);
+      setValidationError(null);
+      onNotify?.('Pasted from clipboard');
+
     } catch {
-      // Clipboard API may be blocked in non-HTTPS or denied permission
+      setValidationError(
+        'Clipboard access is unavailable. Paste manually using Cmd/Ctrl + V.'
+      );
+      textareaRef.current?.focus();
     }
-    applySample(SAMPLE_MESSAGES[0]);
   };
 
   const isLoadedSample = SAMPLE_MESSAGES.some((s) => s.text.trim() === message.trim());
   const quickSamples = SAMPLE_MESSAGES.filter((s) => QUICK_SAMPLE_KEYS.includes(s.key));
-  const charCount = message.length;
+  const charCount = countCharacters(message.trim());
   const counterColor =
     charCount >= MAX_CHARS
       ? 'text-missing'
@@ -194,7 +212,6 @@ export function RequestInput({
           ref={textareaRef}
           id="client-message"
           rows={5}
-          maxLength={MAX_CHARS}
           value={message}
           onChange={(e) => {
             onMessageChange(e.target.value);

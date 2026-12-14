@@ -1,32 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Clock, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from './Button';
-
-function RateLimitCountdown({ onReadyChange }) {
-  const [seconds, setSeconds] = useState(18);
-
-  useEffect(() => {
-    onReadyChange(false);
-    const timer = setInterval(() => {
-      setSeconds((prev) => {
-        const next = prev <= 1 ? 0 : prev - 1;
-        if (next === 0) onReadyChange(true);
-        return next;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [onReadyChange]);
-
-  if (seconds <= 0) return null;
-
-  return (
-    <span className="inline-flex items-center gap-1 font-mono text-mono-sm text-unclear dark:text-unclear-highlight tabular-nums">
-      <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-      00:{String(seconds).padStart(2, '0')}s
-    </span>
-  );
-}
 
 /**
  * Standardized API error recovery card supporting 404, 422, 429 rate-limit countdown,
@@ -45,7 +19,7 @@ export function ErrorMessage({ error, onRetry, onBack, onUseDemo }) {
     error?.code === 'AI_BAD_RESPONSE' ||
     error?.code === 'NETWORK_ERROR';
 
-  const [retryReady, setRetryReady] = useState(!isRateLimited);
+
 
   if (!error) return null;
 
@@ -75,7 +49,11 @@ export function ErrorMessage({ error, onRetry, onBack, onUseDemo }) {
           {error.status ? `${error.status} \u00b7 ${error.code}` : error.code}
         </span>
 
-        {isRateLimited && <RateLimitCountdown onReadyChange={setRetryReady} />}
+        {isRateLimited && (
+          <span className="text-label-sm">
+            Wait briefly before retrying.
+          </span>
+        )}
       </div>
 
       <div className="flex items-start gap-3">
@@ -117,11 +95,10 @@ export function ErrorMessage({ error, onRetry, onBack, onUseDemo }) {
           <Button
             variant="primary"
             size="md"
-            disabled={isRateLimited && !retryReady}
             onClick={onRetry}
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            {isRateLimited && !retryReady ? 'Please wait...' : 'Retry analysis'}
+            Retry analysis
           </Button>
         )}
         {onUseDemo && isAiUnavailable && (

@@ -145,6 +145,14 @@ export function FreezeShareModal({
           </div>
         )}
 
+        {brief.id === 'demo' && (
+          <div role="status" className="rounded-lg border border-light-outline dark:border-dark-outline p-3 text-body-md">
+            Demo share links work only in this browser.
+            Analyze a real client message to create a public
+            link that another person can open.
+          </div>
+        )}
+
         {/* Step 1: Confirmation & Freeze Snapshot */}
         <section className="rounded-xl border border-light-outline dark:border-dark-outline bg-light-paper dark:bg-dark-paper p-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

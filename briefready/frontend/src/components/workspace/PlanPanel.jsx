@@ -577,20 +577,28 @@ export function PlanPanel({
               </span>
             ) : (
               <div className="flex flex-wrap gap-2 text-label-sm">
-                {(selectedTask.source_item_ids || []).map((itemId) => {
-                  const item = itemMap.get(itemId);
-                  return (
-                    <button
-                      key={`src-${itemId}`}
-                      type="button"
-                      onClick={() => onInspectItemInWorkspace?.(itemId)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-confirmed-tint dark:bg-dark-surface-muted text-confirmed dark:text-confirmed-highlight hover:underline cursor-pointer text-left"
-                    >
-                      Confirmed: {item?.label || itemId}
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    </button>
-                  );
-                })}
+                {(() => {
+                  const blockedSet = new Set(selectedTask.blocked_by_item_ids || []);
+                  const confirmedSources = (selectedTask.source_item_ids || []).filter((itemId) => {
+                    if (blockedSet.has(itemId)) return false;
+                    const item = itemMap.get(itemId);
+                    return !item || item.status === 'confirmed';
+                  });
+                  return confirmedSources.map((itemId) => {
+                    const item = itemMap.get(itemId);
+                    return (
+                      <button
+                        key={`src-${itemId}`}
+                        type="button"
+                        onClick={() => onInspectItemInWorkspace?.(itemId)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-confirmed-tint dark:bg-dark-surface-muted text-confirmed dark:text-confirmed-highlight hover:underline cursor-pointer text-left"
+                      >
+                        Confirmed: {item?.label || itemId}
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      </button>
+                    );
+                  });
+                })()}
                 {(selectedTask.blocked_by_item_ids || []).map((itemId) => {
                   const item = itemMap.get(itemId);
                   return (

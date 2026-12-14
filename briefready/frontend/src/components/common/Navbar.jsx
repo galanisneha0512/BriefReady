@@ -83,27 +83,31 @@ export function Navbar({
             >
               New brief
             </Link>
-            <Link
-              to={`/workspace/${targetId}`}
-              aria-current={isWorkspace ? "page" : undefined}
-              className={navLinkClass(isWorkspace)}
-            >
-              Workspace
-            </Link>
-            <Link
-              to={`/insights/${targetId}`}
-              aria-current={isInsights ? "page" : undefined}
-              className={navLinkClass(isInsights)}
-            >
-              Project Insights
-            </Link>
-            <Link
-              to="/history"
-              aria-current={isHistory ? "page" : undefined}
-              className={navLinkClass(isHistory)}
-            >
-              History
-            </Link>
+            {!isShared && (
+              <>
+                <Link
+                  to={`/workspace/${targetId}`}
+                  aria-current={isWorkspace ? "page" : undefined}
+                  className={navLinkClass(isWorkspace)}
+                >
+                  Workspace
+                </Link>
+                <Link
+                  to={`/insights/${targetId}`}
+                  aria-current={isInsights ? "page" : undefined}
+                  className={navLinkClass(isInsights)}
+                >
+                  Project Insights
+                </Link>
+                <Link
+                  to="/history"
+                  aria-current={isHistory ? "page" : undefined}
+                  className={navLinkClass(isHistory)}
+                >
+                  History
+                </Link>
+              </>
+            )}
             <Link
               to="/how-it-works"
               aria-current={isHowItWorks ? "page" : undefined}
@@ -224,42 +228,46 @@ export function Navbar({
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span className="text-xs font-semibold truncate max-w-full">New</span>
           </Link>
-          <Link
-            to={`/workspace/${targetId}`}
-            aria-current={isWorkspace ? "page" : undefined}
-            className={`flex-1 py-1.5 px-1 rounded-full flex flex-col items-center gap-0.5 ${
-              isWorkspace
-                ? "liquid-glass text-light-primary dark:text-dark-primary"
-                : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
-            }`}
-          >
-            <PanelTop className="w-4 h-4" aria-hidden="true" />
-            <span className="text-[11px] font-semibold truncate max-w-full">Workspace</span>
-          </Link>
-          <Link
-            to={`/insights/${targetId}`}
-            aria-current={isInsights ? "page" : undefined}
-            className={`flex-1 py-1.5 px-1 rounded-full flex flex-col items-center gap-0.5 ${
-              isInsights
-                ? "liquid-glass text-light-primary dark:text-dark-primary"
-                : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
-            }`}
-          >
-            <LineChart className="w-4 h-4" aria-hidden="true" />
-            <span className="text-[11px] font-semibold truncate max-w-full">Insights</span>
-          </Link>
-          <Link
-            to="/history"
-            aria-current={isHistory ? "page" : undefined}
-            className={`flex-1 py-1.5 px-1 rounded-full flex flex-col items-center gap-0.5 ${
-              isHistory
-                ? "liquid-glass text-light-primary dark:text-dark-primary"
-                : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
-            }`}
-          >
-            <Clock className="w-4 h-4" aria-hidden="true" />
-            <span className="text-xs font-semibold truncate max-w-full">History</span>
-          </Link>
+          {!isShared && (
+            <>
+              <Link
+                to={`/workspace/${targetId}`}
+                aria-current={isWorkspace ? "page" : undefined}
+                className={`flex-1 py-1.5 px-1 rounded-full flex flex-col items-center gap-0.5 ${
+                  isWorkspace
+                    ? "liquid-glass text-light-primary dark:text-dark-primary"
+                    : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                }`}
+              >
+                <PanelTop className="w-4 h-4" aria-hidden="true" />
+                <span className="text-[11px] font-semibold truncate max-w-full">Workspace</span>
+              </Link>
+              <Link
+                to={`/insights/${targetId}`}
+                aria-current={isInsights ? "page" : undefined}
+                className={`flex-1 py-1.5 px-1 rounded-full flex flex-col items-center gap-0.5 ${
+                  isInsights
+                    ? "liquid-glass text-light-primary dark:text-dark-primary"
+                    : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                }`}
+              >
+                <LineChart className="w-4 h-4" aria-hidden="true" />
+                <span className="text-[11px] font-semibold truncate max-w-full">Insights</span>
+              </Link>
+              <Link
+                to="/history"
+                aria-current={isHistory ? "page" : undefined}
+                className={`flex-1 py-1.5 px-1 rounded-full flex flex-col items-center gap-0.5 ${
+                  isHistory
+                    ? "liquid-glass text-light-primary dark:text-dark-primary"
+                    : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                }`}
+              >
+                <Clock className="w-4 h-4" aria-hidden="true" />
+                <span className="text-xs font-semibold truncate max-w-full">History</span>
+              </Link>
+            </>
+          )}
           <Link
             to="/how-it-works"
             aria-current={isHowItWorks ? "page" : undefined}

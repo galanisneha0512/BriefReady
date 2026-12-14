@@ -45,8 +45,16 @@ export function QuestionList({ brief, onSelectRelatedItem, onGoToReplyMerger, on
     [brief, includedIds]
   );
 
+  const selectionKey = useMemo(
+    () => Array.from(includedIds).sort().join(','),
+    [includedIds]
+  );
+  const [customDraft, setCustomDraft] = useState({ key: null, text: '' });
+  const isCustomDraft = customDraft.key === selectionKey;
+  const activePreviewText = isCustomDraft ? customDraft.text : previewText;
+
   const handleCopy = async () => {
-    await copyToClipboard(previewText);
+    await copyToClipboard(activePreviewText);
     onNotify?.('Copied client questions');
   };
 
@@ -122,15 +130,30 @@ export function QuestionList({ brief, onSelectRelatedItem, onGoToReplyMerger, on
           <h3 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
             Follow-up preview
           </h3>
-          {questions.length > 0 && (
-            <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">
-              {includedIds.size} of {questions.length} selected
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {isCustomDraft && (
+              <button
+                type="button"
+                onClick={() => setCustomDraft({ key: null, text: '' })}
+                className="text-label-sm font-semibold text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
+              >
+                Reset draft
+              </button>
+            )}
+            {questions.length > 0 && (
+              <span className="text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">
+                {includedIds.size} of {questions.length} selected
+              </span>
+            )}
+          </div>
         </div>
-        <div className="bg-light-paper dark:bg-dark-paper border border-light-outline dark:border-dark-outline rounded-lg p-3 text-body-md text-light-on-surface dark:text-dark-on-surface whitespace-pre-line max-h-64 overflow-y-auto">
-          {previewText}
-        </div>
+        <textarea
+          rows={8}
+          value={activePreviewText}
+          onChange={(e) => setCustomDraft({ key: selectionKey, text: e.target.value })}
+          aria-label="Editable follow-up message preview"
+          className="w-full bg-light-paper dark:bg-dark-paper border border-light-outline dark:border-dark-outline rounded-lg p-3 text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary resize-y"
+        />
         <button
           type="button"
           onClick={handleCopy}
@@ -140,7 +163,7 @@ export function QuestionList({ brief, onSelectRelatedItem, onGoToReplyMerger, on
           Copy questions
         </button>
         <a
-          href={buildWhatsAppUrl(previewText)}
+          href={buildWhatsAppUrl(activePreviewText)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => onNotify?.('Opening WhatsApp draft')}
@@ -150,7 +173,7 @@ export function QuestionList({ brief, onSelectRelatedItem, onGoToReplyMerger, on
           Send on WhatsApp
         </a>
         <a
-          href={buildMailtoUrl(brief, previewText)}
+          href={buildMailtoUrl(brief, activePreviewText)}
           onClick={() => onNotify?.('Opening email draft')}
           className="liquid-glass min-h-[44px] px-4 py-2 rounded-full text-light-on-surface dark:text-dark-on-surface text-label-lg inline-flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-95 transition-transform"
         >
